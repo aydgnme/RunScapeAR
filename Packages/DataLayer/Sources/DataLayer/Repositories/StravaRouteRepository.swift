@@ -39,14 +39,23 @@ public final class StravaRouteRepository:
     public func fetchRoutes() async throws -> [RouteSummary] {
         let athlete = try await api.authenticatedAthlete()
 
-        let routes = try await api.routes(
-            athleteID: athlete.id,
-            page: 1,
-            perPage: 30
-        )
-
-        return routes.map {
-            routeMapper.summary(from: $0)
+        var summaries: [RouteSummary] = []
+        var page = 1
+        let perPage = 30
+        while true {
+            try Task.checkCancellation()
+            let batch = try await api.routes(
+                athleteID: athlete.id,
+                page: page,
+                perPage: perPage
+            )
+            summaries.append(contentsOf: batch.map {
+                routeMapper.summary(from: $0)
+            })
+            if batch.count < perPage {
+                return summaries
+            }
+            page += 1
         }
     }
 

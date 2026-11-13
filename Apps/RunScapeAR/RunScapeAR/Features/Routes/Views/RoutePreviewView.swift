@@ -13,6 +13,7 @@ import SwiftUI
 @MainActor
 struct RoutePreviewView: UIViewRepresentable {
     let points: [TrackPoint]
+    var resetRequestID = 0
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -26,6 +27,8 @@ struct RoutePreviewView: UIViewRepresentable {
             cameraMode: .nonAR,
             automaticallyConfigureSession: false
         )
+
+        arView.environment.background = .color(UIColor(TrailTheme.surface))
 
         let anchor = AnchorEntity(
             world: .zero
@@ -81,11 +84,25 @@ struct RoutePreviewView: UIViewRepresentable {
     func updateUIView(
         _ uiView: ARView,
         context: Context
-    ) {}
+    ) {
+        uiView.environment.background = .color(UIColor(TrailTheme.surface))
+        if context.coordinator.lastResetID != resetRequestID {
+            context.coordinator.lastResetID = resetRequestID
+            context.coordinator.resetCamera()
+        }
+    }
 
     @MainActor
     final class Coordinator: NSObject {
         var camera: PerspectiveCamera?
+        var lastResetID = 0
+
+        func resetCamera() {
+            yaw = 0
+            pitch = 0.45
+            distance = 1.0
+            updateCamera()
+        }
 
         private var yaw: Float = 0
         private var pitch: Float = 0.45

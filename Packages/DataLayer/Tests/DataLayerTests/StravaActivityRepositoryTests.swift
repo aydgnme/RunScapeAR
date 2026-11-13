@@ -18,7 +18,7 @@ private actor MockActivityStravaAPI: StravaAPI {
         page: Int,
         perPage: Int
     ) async throws -> [StravaActivitySummaryDTO] {
-        activitiesResult
+        Array(activitiesResult.dropFirst((page - 1) * perPage).prefix(perPage))
     }
 
     func activity(
@@ -236,5 +236,72 @@ func fetchActivityWithInvalidIDThrowsError() async {
         Issue.record(
             "Unexpected error: \(error)"
         )
+    }
+}
+
+@Test(arguments: [0, 30, 31, 60, 61])
+func fetchActivitiesLoadsAllPages(count: Int) async throws {
+    let api = MockActivityStravaAPI()
+    await api.setActivities((0 ..< count).map { index in
+        StravaActivitySummaryDTO(
+            id: Int64(index),
+            name: "Run",
+            distance: 100,
+            movingTime: 10,
+            elapsedTime: 10,
+            totalElevationGain: 10,
+            sportType: "Run"
+        )
+    })
+    let repository = StravaActivityRepository(api: api)
+    let result = try await repository.fetchActivities()
+    #expect(result.count == count)
+    #expect(result.map(\.id) == (0 ..< count).map { String($0) })
+}
+
+@Test
+func fetchActivitiesStopsAfterMaximumPageCount() async throws {
+    let api = MockActivityStravaAPI()
+    await api.setActivities((0 ..< 100).map { index in
+        StravaActivitySummaryDTO(
+            id: Int64(index),
+            name: "Run",
+            distance: 100,
+            movingTime: 10,
+            elapsedTime: 10,
+            totalElevationGain: 10,
+            sportType: "Run"
+        )
+    })
+    let repository = StravaActivityRepository(api: api)
+    let result = try await repository.fetchActivities()
+    let cap = StravaActivityRepository.maxActivityPages * StravaActivityRepository.activitiesPerPage
+    #expect(result.count == cap)
+    #expect(result.last?.id == String(cap - 1))
+}
+
+@Test
+func fetchActivityWithoutGPSStreamThrowsMissingLocationData() async {
+    let api = MockActivityStravaAPI()
+    await api.setActivity(
+        StravaActivityDTO(
+            id: 3001,
+            name: "Treadmill",
+            distance: 5000,
+            movingTime: 1500,
+            elapsedTime: 1500,
+            totalElevationGain: 0,
+            sportType: "Run",
+            averageSpeed: nil,
+            maxSpeed: nil,
+            averageHeartRate: nil,
+            maxHeartRate: nil
+        )
+    )
+    await api.setActivityStreams([])
+    let repository = StravaActivityRepository(api: api)
+
+    await #expect(throws: StravaRepositoryError.missingLocationData) {
+        _ = try await repository.fetchActivity(id: "3001")
     }
 }

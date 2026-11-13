@@ -78,12 +78,28 @@ struct SurfaceFitterTests {
         let scale = try #require(fitter.fit(
             routeWidth: 0.7,
             routeDepth: 0.7,
-            surfaceWidth: 0.3,
-            surfaceDepth: 0.3
+            surfaceWidth: 1.0,
+            surfaceDepth: 1.0
         ))
 
         let fitted = 0.7 * scale
         #expect(fitted >= 0.3 - 0.001)
+    }
+
+    @Test func minimumFootprintDoesNotExceedSurface() throws {
+        let fitter = SurfaceFitter(minimumFootprint: 0.5)
+
+        let scale = try #require(fitter.fit(
+            routeWidth: 0.7,
+            routeDepth: 0.7,
+            surfaceWidth: 0.3,
+            surfaceDepth: 0.3
+        ))
+
+        let availableW: Float = 0.3 * (1 - 2 * 0.125)
+        let fittedW: Float = 0.7 * scale
+
+        #expect(fittedW <= availableW + 0.001)
     }
 
     @Test func usesUniformScaleConstrainedBySmallestDimension() throws {

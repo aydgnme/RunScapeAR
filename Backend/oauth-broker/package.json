@@ -4,9 +4,10 @@
   "description": "Lightweight OAuth token broker for RunScape AR. Keeps STRAVA_CLIENT_SECRET server-side.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   }
 }

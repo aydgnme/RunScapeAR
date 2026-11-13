@@ -12,8 +12,17 @@
 		DC7EB8953080E5B200C673F6 /* Domain in Frameworks */ = {isa = PBXBuildFile; productRef = DC7EB8943080E5B200C673F6 /* Domain */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		E2000000000000000000000A = {isa = PBXContainerItemProxy; containerPortal = DCE4C818307011D8003530B6; proxyType = 1; remoteGlobalIDString = DCE4C81F307011D8003530B6; remoteInfo = RunScapeAR; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		E2000000000000000000000B = {isa = PBXTargetDependency; target = DCE4C81F307011D8003530B6; targetProxy = E2000000000000000000000A; };
+/* End PBXTargetDependency section */
+
 /* Begin PBXFileReference section */
 		DCE4C820307011D8003530B6 /* RunScapeAR.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunScapeAR.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		E20000000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = RunScapeARUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -22,6 +31,7 @@
 			path = RunScapeAR;
 			sourceTree = "<group>";
 		};
+		E20000000000000000000002 = {isa = PBXFileSystemSynchronizedRootGroup; path = RunScapeARUITests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -33,6 +43,7 @@
 				DC2FEE8D3082417F00176CA2 /* DataLayer in Frameworks */,
 			);
 		};
+		E20000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -40,6 +51,7 @@
 			isa = PBXGroup;
 			children = (
 				DCE4C822307011D8003530B6 /* RunScapeAR */,
+                E20000000000000000000002,
 				DCE4C821307011D8003530B6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -48,6 +60,7 @@
 			isa = PBXGroup;
 			children = (
 				DCE4C820307011D8003530B6 /* RunScapeAR.app */,
+                E20000000000000000000001,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,6 +91,18 @@
 			productReference = DCE4C820307011D8003530B6 /* RunScapeAR.app */;
 			productType = "com.apple.product-type.application";
 		};
+		E20000000000000000000003 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = E20000000000000000000007;
+            buildPhases = (E20000000000000000000004, E20000000000000000000005, E20000000000000000000006);
+            buildRules = ();
+            dependencies = (E2000000000000000000000B);
+            fileSystemSynchronizedGroups = (E20000000000000000000002);
+            name = RunScapeARUITests;
+            productName = RunScapeARUITests;
+            productReference = E20000000000000000000001;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -112,6 +137,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+                E20000000000000000000003,
 				DCE4C81F307011D8003530B6 /* RunScapeAR */,
 			);
 		};
@@ -123,6 +149,7 @@
 			files = (
 			);
 		};
+		E20000000000000000000006 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -131,6 +158,7 @@
 			files = (
 			);
 		};
+		E20000000000000000000004 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -262,6 +290,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = RunScapeAR.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3T6P4XJ28F;
@@ -269,7 +298,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSCameraUsageDescription = "AR ";
+				INFOPLIST_KEY_NSCameraUsageDescription = "RunScape uses the camera to detect surfaces and place your route in augmented reality.";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -280,8 +310,10 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				OAUTH_BROKER_URL = "http://Merts-MacBook-Pro.local:3000";
 				PRODUCT_BUNDLE_IDENTIFIER = me.aydgn.RunScapeAR;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRAVA_CLIENT_ID = 287695;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -297,6 +329,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = RunScapeAR.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 3T6P4XJ28F;
@@ -304,7 +337,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSCameraUsageDescription = "AR ";
+				INFOPLIST_KEY_NSCameraUsageDescription = "RunScape uses the camera to detect surfaces and place your route in augmented reality.";
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -315,8 +349,10 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
+				OAUTH_BROKER_URL = "http://Merts-MacBook-Pro.local:3000";
 				PRODUCT_BUNDLE_IDENTIFIER = me.aydgn.RunScapeAR;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRAVA_CLIENT_ID = 287695;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -327,6 +363,34 @@
 			};
 			name = Release;
 		};
+		E20000000000000000000008 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = me.aydgn.RunScapeARUITests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_TARGET_NAME = RunScapeAR;
+            };
+            name = Debug;
+        };
+		E20000000000000000000009 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                PRODUCT_BUNDLE_IDENTIFIER = me.aydgn.RunScapeARUITests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_TARGET_NAME = RunScapeAR;
+            };
+            name = Release;
+        };
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -346,6 +410,7 @@
 			);
 			defaultConfigurationName = Release;
 		};
+		E20000000000000000000007 = {isa = XCConfigurationList; buildConfigurations = (E20000000000000000000008, E20000000000000000000009); defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */

@@ -1,13 +1,16 @@
 import AuthenticationServices
 import DataLayer
 import Observation
+import UIKit
 
 @MainActor
 @Observable
 final class AuthViewModel {
     private let config: StravaOAuthConfig
     private let oauthClient: StravaOAuthClient
-    private let tokenStore: any TokenStore
+    private let session: OAuthAccessTokenProvider
+    private var webSession: ASWebAuthenticationSession?
+    private var presentationProvider: AuthenticationPresentationProvider?
 
     private(set) var isAuthenticated = false
     private(set) var isLoading = false
@@ -16,18 +19,22 @@ final class AuthViewModel {
     init(
         config: StravaOAuthConfig,
         oauthClient: StravaOAuthClient,
-        tokenStore: any TokenStore
+        tokenStore: any TokenStore,
+        session: OAuthAccessTokenProvider
     ) {
         self.config = config
         self.oauthClient = oauthClient
-        self.tokenStore = tokenStore
+        self.session = session
 
         isAuthenticated = (try? tokenStore.load()) != nil
     }
 
     func signIn() async {
-        guard let authURL = config.authorizationURL else {
-            errorMessage = "Invalid OAuth configuration."
+        guard !isLoading else { return }
+        guard !config.clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let authURL = config.authorizationURL
+        else {
+            errorMessage = "Strava sign-in isn't available yet. Please try again later."
             return
         }
 
@@ -50,7 +57,7 @@ final class AuthViewModel {
             }
 
             let token = try await oauthClient.exchangeCode(code)
-            try tokenStore.save(token)
+            try await session.saveSession(token)
             isAuthenticated = true
         } catch ASWebAuthenticationSessionError.canceledLogin {
             errorMessage = nil
@@ -59,22 +66,36 @@ final class AuthViewModel {
         }
     }
 
-    func signOut() {
-        try? tokenStore.delete()
-        isAuthenticated = false
-    }
-
-    func handleExpiredSession() {
-        try? tokenStore.delete()
-        isAuthenticated = false
-        errorMessage = "Your session has expired. Please sign in again."
+    func signOut() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            try await session.signOut()
+            isAuthenticated = false
+        } catch {
+            errorMessage = "Could not sign out. Please try again."
+        }
     }
 
     private func authenticate(
         url: URL,
         callbackScheme: String
     ) async throws -> URL {
-        try await withCheckedThrowingContinuation { continuation in
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })?
+            .windows.first(where: \.isKeyWindow)
+        else {
+            throw ASWebAuthenticationSessionError(.presentationContextNotProvided)
+        }
+        let provider = AuthenticationPresentationProvider(window: window)
+        presentationProvider = provider
+        defer {
+            webSession = nil
+            presentationProvider = nil
+        }
+        return try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(
                 url: url,
                 callbackURLScheme: callbackScheme
@@ -92,7 +113,13 @@ final class AuthViewModel {
                 }
             }
 
+            webSession = session
+            session.presentationContextProvider = provider
             session.prefersEphemeralWebBrowserSession = false
+            guard session.canStart else {
+                continuation.resume(throwing: ASWebAuthenticationSessionError(.presentationContextInvalid))
+                return
+            }
             session.start()
         }
     }
@@ -102,5 +129,20 @@ final class AuthViewModel {
             .queryItems?
             .first(where: { $0.name == "code" })?
             .value
+    }
+}
+
+@MainActor
+private final class AuthenticationPresentationProvider: NSObject,
+    ASWebAuthenticationPresentationContextProviding
+{
+    private let window: UIWindow
+
+    init(window: UIWindow) {
+        self.window = window
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        window
     }
 }

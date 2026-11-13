@@ -2,6 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>STRAVA_CLIENT_ID</key>
+    <string>$(STRAVA_CLIENT_ID)</string>
+    <key>OAUTH_BROKER_URL</key>
+    <string>$(OAUTH_BROKER_URL)</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>me.aydgn.RunScapeAR.oauth</string>
+            <key>CFBundleURLSchemes</key>
+            <array><string>runscapear</string></array>
+        </dict>
+    </array>
+    <key>NSHealthShareUsageDescription</key>
+    <string>RunScape AR reads your outdoor workouts and their GPS routes from Apple Fitness to show them in 3D and AR. Nothing is written to Health.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>RunScape AR connects to the OAuth server on your local network to finish signing in to Strava.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

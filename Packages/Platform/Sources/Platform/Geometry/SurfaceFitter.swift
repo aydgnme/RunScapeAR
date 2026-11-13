@@ -48,7 +48,14 @@ public struct SurfaceFitter: Sendable {
         let fittedLargest = largestDim * scale
 
         if fittedLargest < minimumFootprint {
-            scale = minimumFootprint / largestDim
+            let clampedScale = minimumFootprint / largestDim
+            let clampedW = routeWidth * clampedScale
+            let clampedD = routeDepth * clampedScale
+            if clampedW <= availableWidth,
+               clampedD <= availableDepth
+            {
+                scale = clampedScale
+            }
         } else if fittedLargest > maximumFootprint {
             scale = maximumFootprint / largestDim
         }

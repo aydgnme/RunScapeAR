@@ -20,6 +20,8 @@ struct StravaDisplayError {
             default:
                 userMessage = "Something went wrong. Please try again."
             }
+        } else if let repository = error as? StravaRepositoryError, repository == .missingLocationData {
+            userMessage = "This activity has no GPS track. Indoor workouts can't be shown in 3D."
         } else if error is StravaOAuthError {
             userMessage = "Your Strava session has expired. Please sign in again."
         } else if (error as NSError).domain == NSURLErrorDomain {

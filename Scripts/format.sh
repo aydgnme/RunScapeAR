@@ -11,6 +11,8 @@ echo "Formatting Swift sources..."
 swiftformat \
     Apps \
     Packages \
+    Tests \
+    Package.swift \
     --config "$ROOT_DIR/.swiftformat"
 
 echo "SwiftFormat completed."

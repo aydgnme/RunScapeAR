@@ -64,15 +64,17 @@ public struct RealityKitRouteFactory: Sendable {
             cornerRadius: radius
         )
 
-        let matrial = SimpleMaterial(
-            color: .orange,
+        let material = SimpleMaterial(
+            color: platformColor(
+                for: segment.gradientClass
+            ),
             roughness: 0.6,
             isMetallic: false
         )
 
         let entity = ModelEntity(
             mesh: mesh,
-            materials: [matrial]
+            materials: [material]
         )
 
         entity.position = (
@@ -84,6 +86,34 @@ public struct RealityKitRouteFactory: Sendable {
         )
 
         return entity
+    }
+
+    private func platformColor(
+        for gradientClass: GradientClass?
+    ) -> SimpleMaterial.Color {
+        guard let gradientClass else { return .orange }
+        return switch gradientClass {
+        case .steepDescent:
+            SimpleMaterial.Color(
+                red: 0.2, green: 0.4, blue: 1.0, alpha: 1.0
+            )
+        case .descent:
+            SimpleMaterial.Color(
+                red: 0.4, green: 0.7, blue: 1.0, alpha: 1.0
+            )
+        case .flat:
+            SimpleMaterial.Color(
+                red: 0.3, green: 0.85, blue: 0.3, alpha: 1.0
+            )
+        case .moderateClimb:
+            SimpleMaterial.Color(
+                red: 1.0, green: 0.75, blue: 0.0, alpha: 1.0
+            )
+        case .steepClimb:
+            SimpleMaterial.Color(
+                red: 1.0, green: 0.2, blue: 0.2, alpha: 1.0
+            )
+        }
     }
 
     private func vector(

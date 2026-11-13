@@ -29,8 +29,8 @@ enum PreviewData {
         RouteSummary(
             id: "1",
             name: "Bosphorus Morning Run",
-            distance: 13200,
-            elevationGain: 245
+            distance: route.distance,
+            elevationGain: route.elevationGain
         ),
         RouteSummary(
             id: "2",
@@ -45,15 +45,71 @@ enum PreviewData {
             elevationGain: 35
         )
     ]
+
+    static let activity = Activity(
+        id: "101",
+        name: "Golden Horn Tempo",
+        distance: route.distance,
+        movingTime: 690,
+        elapsedTime: 720,
+        elevationGain: route.elevationGain,
+        averageSpeed: 3.0,
+        maximumSpeed: 4.4,
+        averageHeartRate: 152,
+        maximumHeartRate: 171,
+        points: trackPoints.map {
+            ActivityPoint(trackPoint: $0, time: nil, speed: nil, heartRate: nil, cadence: nil, grade: nil)
+        }
+    )
+
+    static let activitySummaries: [ActivitySummary] = [
+        ActivitySummary(
+            id: "101",
+            name: "Golden Horn Tempo",
+            distance: activity.distance,
+            movingTime: activity.movingTime,
+            elapsedTime: activity.elapsedTime,
+            elevationGain: activity.elevationGain,
+            sportType: "Run"
+        ),
+        ActivitySummary(
+            id: "102",
+            name: "Polonezköy Trail Run",
+            distance: 12400,
+            movingTime: 4980,
+            elapsedTime: 5400,
+            elevationGain: 310,
+            sportType: "TrailRun"
+        ),
+        ActivitySummary(
+            id: "103",
+            name: "Sunday Coast Ride",
+            distance: 42000,
+            movingTime: 5400,
+            elapsedTime: 6100,
+            elevationGain: 220,
+            sportType: "Ride"
+        )
+    ]
+}
+
+private struct PreviewActivityRepository: ActivityRepository {
+    func fetchActivities() async throws -> [ActivitySummary] {
+        await PreviewData.activitySummaries
+    }
+
+    func fetchActivity(id _: String) async throws -> Activity {
+        await PreviewData.activity
+    }
 }
 
 private struct PreviewRouteRepository: RouteRepository {
     func fetchRoutes() async throws -> [RouteSummary] {
-        PreviewData.routeSummaries
+        await PreviewData.routeSummaries
     }
 
     func fetchRoute(id _: String) async throws -> Route {
-        PreviewData.route
+        await PreviewData.route
     }
 }
 
@@ -63,7 +119,14 @@ enum PreviewFactory {
         RoutesViewModel(
             getRoutes: GetRoutesUseCase(
                 repository: PreviewRouteRepository()
-            )
+            ),
+            getStravaActivities: GetActivitiesUseCase(
+                repository: PreviewActivityRepository()
+            ),
+            getHealthActivities: GetActivitiesUseCase(
+                repository: PreviewActivityRepository()
+            ),
+            isStravaConnected: true
         )
     }
 
@@ -74,6 +137,19 @@ enum PreviewFactory {
                 repository: PreviewRouteRepository()
             )
         )
+    }
+
+    static func activityDetailViewModel() -> RouteDetailViewModel {
+        RouteDetailViewModel(
+            activityID: "101",
+            getActivity: GetActivityUseCase(
+                repository: PreviewActivityRepository()
+            )
+        )
+    }
+
+    static func healthAccessViewModel() -> HealthAccessViewModel {
+        HealthAccessViewModel(store: PreviewHealthStore())
     }
 
     static func authViewModel() -> AuthViewModel {
@@ -90,7 +166,11 @@ enum PreviewFactory {
         return AuthViewModel(
             config: config,
             oauthClient: oauthClient,
-            tokenStore: PreviewTokenStore()
+            tokenStore: PreviewTokenStore(),
+            session: OAuthAccessTokenProvider(
+                tokenStore: PreviewTokenStore(),
+                oauthClient: oauthClient
+            )
         )
     }
 }
@@ -102,4 +182,27 @@ private struct PreviewTokenStore: TokenStore {
     }
 
     func delete() throws {}
+}
+
+/// Behaves like a device without Apple Health, so previews never touch HealthKit.
+private struct PreviewHealthStore: HealthWorkoutStore {
+    func authorizationState() async -> HealthAuthorizationState {
+        .unavailable
+    }
+
+    func requestAuthorization() async throws {
+        throw HealthWorkoutStoreError.unavailable
+    }
+
+    func workouts(limit _: Int) async throws -> [HealthWorkoutSample] {
+        []
+    }
+
+    func workout(id _: String) async throws -> HealthWorkoutSample {
+        throw HealthWorkoutStoreError.workoutNotFound
+    }
+
+    func routeLocations(workoutID _: String) async throws -> [HealthLocationSample] {
+        []
+    }
 }

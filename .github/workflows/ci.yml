@@ -58,3 +58,25 @@ jobs:
         run: |
           swift test \
             --package-path Packages/Platform
+
+      - name: Test library state transitions
+        run: swift test
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test OAuth broker
+        run: npm test --prefix Backend/oauth-broker
+
+      - name: Test MVP screens
+        run: ./Scripts/test-ui.sh
+
+      - name: Save MVP test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvp-ui-results
+          path: TestResults/*.xcresult
+          if-no-files-found: ignore

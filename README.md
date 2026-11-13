@@ -11,7 +11,7 @@
 
 RunScape AR is a native iOS application that transforms Strava routes into interactive 3D models and augmented reality experiences.
 
-A route fetched from Strava is converted from geographic coordinates into local 3D geometry, normalized for tabletop visualization, rendered with RealityKit (3D preview) and SceneKit (AR), and placed on a real-world surface using ARKit with automatic surface detection and scaling.
+A route fetched from Strava is converted from geographic coordinates into local 3D geometry, normalized for tabletop visualization, rendered with RealityKit (3D preview) and SceneKit (AR), and placed on a real-world surface using ARKit with a selected horizontal surface, a measured placement area, and automatic fitting after confirmation.
 
 ## Demo
 
@@ -33,6 +33,8 @@ The same route geometry can be placed on a detected real-world horizontal surfac
 
 ![AR Route Placement](Docs/Screenshots/ar-route-placement.png)
 
+MVP scope and first-use flow: [Docs/MVP.md](Docs/MVP.md).
+
 ## Features
 
 - Strava OAuth authentication
@@ -41,7 +43,7 @@ The same route geometry can be placed on a detected real-world horizontal surfac
 - Route and activity stream decoding
 - Route elevation statistics (ascent, descent, gradient, altitude range)
 - Interactive 3D route preview with orbit and zoom
-- Augmented Reality tabletop placement with auto-scaling and reposition
+- Augmented Reality surface measurement: select a floor or tabletop, mark three points, and fit the route inside the reviewed area
 - ARCoachingOverlayView onboarding
 - Surface detection state machine with visual indicator
 - Elevation-aware route geometry
@@ -189,7 +191,7 @@ RouteSegmentBuilder
 RealityKitRouteFactory → Entity (3D preview)
 SceneKitRouteFactory   → SCNNode (AR)
     ↓
-SurfaceFitter (auto-scale route to detected surface)
+TabletopArea + SurfaceFitter (fit route to the confirmed tabletop rectangle)
 ```
 
 Responsibilities include:
@@ -236,9 +238,13 @@ View in AR
   ↓
 ARCoachingOverlay + Surface Detection
   ↓
-SurfaceFitter auto-scales to table
+Mark three tabletop points
   ↓
-Auto-place after 1.5s / Tap to place
+Review dimensions and confirm the outlined area
+  ↓
+Fit route bounds to the area with margins and a height limit
+  ↓
+Tap Place route inside area
   ↓
 Stable SceneKit Route on Surface
 ```
@@ -282,6 +288,24 @@ Lint:
 ## Tests
 
 Each package can be tested independently.
+
+Library connection-state regression tests compile the app's actual view-model sources:
+
+```bash
+swift test
+```
+
+They cover disconnect/reconnect during an in-flight load and late responses after cancellation. They also cover Health permission behavior and activity detail error/source mapping.
+
+Run the iOS screen tests on an available simulator:
+
+```bash
+./Scripts/test-ui.sh
+```
+
+Set `TEST_DEVICE_ID` to select a specific simulator. Result bundles are saved under `TestResults/`.
+
+
 
 ```bash
 cd Packages/Domain
@@ -328,9 +352,17 @@ iPhone App                 OAuth Broker              Strava API
 
 The broker lives in `Backend/oauth-broker/`. It is a zero-dependency Node.js server.
 
+Put your Client Secret into `Backend/oauth-broker/.env` (gitignored, see `.env.example`):
+
+```text
+STRAVA_CLIENT_SECRET=your-40-character-client-secret
+```
+
+Then start the broker:
+
 ```bash
 cd Backend/oauth-broker
-STRAVA_CLIENT_SECRET=<your-secret> npm start
+npm start
 ```
 
 The broker runs on port 3000 by default (override with `PORT`).
@@ -339,24 +371,18 @@ The broker runs on port 3000 by default (override with `PORT`).
 
 Register a Strava API application at [strava.com/settings/api](https://www.strava.com/settings/api) and configure:
 
-- **Authorization Callback Domain**: `runscapear`
+- **Authorization Callback Domain**: `localhost`
 
-Provide the following through Xcode Scheme environment variables:
+The app redirects to `runscapear://localhost/callback`.
+
+Set the following build settings on the RunScapeAR target (Build Settings → User-Defined). They are written into `Info.plist`, so they also apply when the app is launched from the home screen:
 
 ```text
-STRAVA_CLIENT_ID
+STRAVA_CLIENT_ID        # your Strava application's Client ID
 OAUTH_BROKER_URL        # default: http://localhost:3000
 ```
 
-### Development Shortcut
-
-For local development without OAuth, you can provide a manual token:
-
-```text
-STRAVA_ACCESS_TOKEN
-```
-
-When `STRAVA_ACCESS_TOKEN` is set, the app bypasses OAuth and uses it directly.
+On a physical iPhone, `localhost` is the phone itself: point `OAUTH_BROKER_URL` at your Mac's Bonjour name (for example `http://Your-Mac.local:3000`) or a deployed broker. The phone must be on the same Wi-Fi network and allow Local Network access.
 
 ### Security
 
@@ -387,8 +413,8 @@ Implemented:
 - [x] Interactive 3D route preview
 - [x] AR route placement (SceneKit + ARSCNView)
 - [x] AR route reposition
-- [x] AR surface auto-detection and auto-placement
-- [x] SurfaceFitter tabletop auto-scaling
+- [x] AR surface detection, three-point tabletop measurement, and explicit placement confirmation
+- [x] Area-constrained uniform scaling, height limit, and pinch capped at the fitted size
 - [x] ARCoachingOverlayView onboarding
 - [x] AR session lifecycle management (background/foreground)
 - [x] Route elevation statistics

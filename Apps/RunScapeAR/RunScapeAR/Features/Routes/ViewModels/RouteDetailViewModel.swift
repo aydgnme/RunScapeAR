@@ -4,8 +4,14 @@ import Observation
 @MainActor
 @Observable
 final class RouteDetailViewModel {
-    private let routeID: String
-    private let getRoute: GetRouteUseCase
+    enum Source {
+        case route
+        case activity
+    }
+
+    let source: Source
+    let activitySource: ActivitySource?
+    private let loadRoute: @Sendable () async throws -> Route
     private let elevationAnalyzer = ElevationAnalyzer()
 
     private(set) var route: Route?
@@ -17,8 +23,28 @@ final class RouteDetailViewModel {
         routeID: String,
         getRoute: GetRouteUseCase
     ) {
-        self.routeID = routeID
-        self.getRoute = getRoute
+        source = .route
+        activitySource = nil
+        loadRoute = { try await getRoute.execute(id: routeID) }
+    }
+
+    init(
+        activityID: String,
+        activitySource: ActivitySource = .strava,
+        getActivity: GetActivityUseCase
+    ) {
+        source = .activity
+        self.activitySource = activitySource
+        loadRoute = {
+            let activity = try await getActivity.execute(id: activityID)
+            return Route(
+                id: activity.id,
+                name: activity.name,
+                distance: activity.distance,
+                elevationGain: activity.elevationGain,
+                points: activity.points.map(\.trackPoint)
+            )
+        }
     }
 
     func load() async {
@@ -37,9 +63,7 @@ final class RouteDetailViewModel {
         }
 
         do {
-            let loaded = try await getRoute.execute(
-                id: routeID
-            )
+            let loaded = try await loadRoute()
 
             route = loaded
             statistics = elevationAnalyzer.analyze(

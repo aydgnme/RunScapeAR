@@ -11,6 +11,10 @@ public final class StravaActivityRepository:
     ActivityRepository,
     @unchecked Sendable
 {
+    /// Only the most recent activities are fetched to protect the Strava rate limit.
+    static let maxActivityPages = 3
+    static let activitiesPerPage = 30
+
     private let api: any StravaAPI
 
     private let activityMapper: StravaActivityMapper
@@ -37,14 +41,22 @@ public final class StravaActivityRepository:
     }
 
     public func fetchActivities() async throws -> [ActivitySummary] {
-        let activities = try await api.activities(
-            page: 1,
-            perPage: 30
-        )
-
-        return activities.map {
-            activityMapper.summary(from: $0)
+        var summaries: [ActivitySummary] = []
+        let perPage = Self.activitiesPerPage
+        for page in 1 ... Self.maxActivityPages {
+            try Task.checkCancellation()
+            let batch = try await api.activities(
+                page: page,
+                perPage: perPage
+            )
+            summaries.append(contentsOf: batch.map {
+                activityMapper.summary(from: $0)
+            })
+            if batch.count < perPage {
+                break
+            }
         }
+        return summaries
     }
 
     public func fetchActivity(
@@ -67,9 +79,14 @@ public final class StravaActivityRepository:
             streamsRequest
         )
 
-        let points = try streamMapper.map(
-            streams
-        )
+        let points: [ActivityPoint]
+        do {
+            points = try streamMapper.map(
+                streams
+            )
+        } catch StravaActivityStreamMappingError.missingCoordinates {
+            throw StravaRepositoryError.missingLocationData
+        }
 
         return activityMapper.activity(
             from: activityDTO,
