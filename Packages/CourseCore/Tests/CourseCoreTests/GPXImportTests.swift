@@ -47,7 +47,8 @@ struct GPXParserTests {
     }
 
     @Test func skipsPointsWithMissingOrUnparseableCoordinates() throws {
-        let xml = #"<gpx><trk><trkseg><trkpt lat="x" lon="1"/><trkpt lon="1"/><trkpt lat="1" lon="1"/></trkseg></trk></gpx>"#
+        let points = #"<trkpt lat="x" lon="1"/><trkpt lon="1"/><trkpt lat="1" lon="1"/>"#
+        let xml = "<gpx><trk><trkseg>\(points)</trkseg></trk></gpx>"
         let path = try #require(GPXParser().parse(Data(xml.utf8)).paths.first)
         #expect(path.points.count == 1)
     }
@@ -112,7 +113,10 @@ struct CourseImporterTests {
         var thresholds = AnalysisThresholds()
         thresholds.maximumFileBytes = 10
         #expect(throws: CourseImportError.fileTooLarge(bytes: Fixture.gpx(elevations: [1, 2]).count)) {
-            try CourseImporter(thresholds: thresholds).importCourse(data: Fixture.gpx(elevations: [1, 2]), fallbackName: "")
+            try CourseImporter(thresholds: thresholds).importCourse(
+                data: Fixture.gpx(elevations: [1, 2]),
+                fallbackName: ""
+            )
         }
     }
 
@@ -149,7 +153,8 @@ struct CourseImporterTests {
     }
 
     @Test func crossesTheDateLineWithoutAWorldLongDistance() throws {
-        let xml = #"<gpx><trk><trkseg><trkpt lat="0" lon="179.999"/><trkpt lat="0" lon="-179.999"/></trkseg></trk></gpx>"#
+        let points = #"<trkpt lat="0" lon="179.999"/><trkpt lat="0" lon="-179.999"/>"#
+        let xml = "<gpx><trk><trkseg>\(points)</trkseg></trk></gpx>"
         let course = try CourseImporter().importCourse(data: Data(xml.utf8), fallbackName: "")
         #expect(course.distance < 300)
     }

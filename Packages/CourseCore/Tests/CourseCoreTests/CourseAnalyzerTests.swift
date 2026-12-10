@@ -7,7 +7,7 @@ struct CourseAnalyzerTests {
         + Fixture.flat(1100, count: 50)
 
     @Test func gpxElevationDrivesStatsAndClimbs() async throws {
-        let course = await CourseAnalyzer().analyze(try Fixture.imported(elevations: climbCourse))
+        let course = try await CourseAnalyzer().analyze(Fixture.imported(elevations: climbCourse))
         #expect(course.elevationStatus == .available(.gpx))
         #expect(course.profile?.source == .gpx)
         #expect(course.climbs.count == 1)
@@ -32,7 +32,7 @@ struct CourseAnalyzerTests {
     @Test func unusableGPXElevationFallsBackToTerrainProvider() async throws {
         let half = [Double?](repeating: 1000, count: 50) + [Double?](repeating: nil, count: 50)
         let analyzer = CourseAnalyzer(elevationProvider: StubElevationProvider(behaviour: .constant(500)))
-        let course = await analyzer.analyze(try Fixture.imported(elevations: half))
+        let course = try await analyzer.analyze(Fixture.imported(elevations: half))
         #expect(course.elevationStatus == .available(.terrain))
         #expect(course.profile?.source == .terrain)
         #expect(course.climbs.count == 1) // +1 m per 20 m = 5 % over ~2 km
@@ -40,13 +40,13 @@ struct CourseAnalyzerTests {
 
     @Test func providerFailureKeepsElevationPending() async throws {
         let analyzer = CourseAnalyzer(elevationProvider: StubElevationProvider(behaviour: .failing))
-        let course = await analyzer.analyze(try Fixture.imported(elevations: [Double?](repeating: nil, count: 20)))
+        let course = try await analyzer.analyze(Fixture.imported(elevations: [Double?](repeating: nil, count: 20)))
         #expect(course.elevationStatus == .pending)
     }
 
     @Test func providerWithoutCoverageMakesElevationUnavailable() async throws {
         let analyzer = CourseAnalyzer(elevationProvider: StubElevationProvider(behaviour: .uncovered))
-        let course = await analyzer.analyze(try Fixture.imported(elevations: [Double?](repeating: nil, count: 20)))
+        let course = try await analyzer.analyze(Fixture.imported(elevations: [Double?](repeating: nil, count: 20)))
         #expect(course.elevationStatus == .unavailable)
         #expect(course.profile == nil)
     }
@@ -54,11 +54,11 @@ struct CourseAnalyzerTests {
     @Test func notableSectionsOnlyWhenNoClimbQualifies() async throws {
         let short = Fixture.flat(200, count: 50) + Fixture.ramp(from: 200, gradient: 15, count: 7)
             + Fixture.flat(221, count: 50)
-        let course = await CourseAnalyzer().analyze(try Fixture.imported(elevations: short))
+        let course = try await CourseAnalyzer().analyze(Fixture.imported(elevations: short))
         #expect(course.climbs.isEmpty)
         #expect(course.notableSections.map(\.kind) == [.notableClimb])
 
-        let withClimb = await CourseAnalyzer().analyze(try Fixture.imported(elevations: climbCourse))
+        let withClimb = try await CourseAnalyzer().analyze(Fixture.imported(elevations: climbCourse))
         #expect(withClimb.notableSections.isEmpty)
     }
 
@@ -70,12 +70,12 @@ struct CourseAnalyzerTests {
             elevations += Fixture.ramp(from: elevations[elevations.count - 1], gradient: gradient, count: count)
             elevations += Fixture.ramp(from: elevations[elevations.count - 1], gradient: -15, count: 10)
         }
-        let course = await CourseAnalyzer().analyze(try Fixture.imported(elevations: elevations))
+        let course = try await CourseAnalyzer().analyze(Fixture.imported(elevations: elevations))
         #expect(course.climbs.map(\.number) == [1, 2, 3, 4, 5])
         #expect(course.keyClimbs.map(\.number) == [4, 2, 1])
 
         let twoClimbs = Array(elevations.prefix(1 + 25 + 10 + 30 + 10))
-        let shorter = await CourseAnalyzer().analyze(try Fixture.imported(elevations: twoClimbs))
+        let shorter = try await CourseAnalyzer().analyze(Fixture.imported(elevations: twoClimbs))
         #expect(shorter.keyClimbs.count == 2)
     }
 }
@@ -101,7 +101,9 @@ struct RenderLineTests {
                 latitude: 46 + Double(index) * 0.00005,
                 longitude: 10 + sin(Double(index) / 3) * 0.002
             )
-            if let previous { distance += Geodesy.distance(previous, coordinate) }
+            if let previous {
+                distance += Geodesy.distance(previous, coordinate)
+            }
             previous = coordinate
             samples.append(CourseSample(coordinate: coordinate, elevation: 1000, distance: distance))
         }

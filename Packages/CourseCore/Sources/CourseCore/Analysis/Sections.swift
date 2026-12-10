@@ -64,7 +64,8 @@ struct SectionDetector {
     }
 
     func sections(_ kind: CourseSection.Kind, in profile: ElevationProfile, requiring rules: Requirements)
-        -> [CourseSection] {
+        -> [CourseSection]
+    {
         let values = kind.isDescending ? profile.elevations.map { -$0 } : profile.elevations
         let accepted = rises(in: values).compactMap { range in
             measure(range, values: values, profile: profile, rules: rules)
@@ -97,7 +98,9 @@ struct SectionDetector {
             if value > values[peak] {
                 peak = index
             } else if values[peak] - value >= thresholds.dipMergeTolerance {
-                if peak > low { ranges.append(low ... peak) }
+                if peak > low {
+                    ranges.append(low ... peak)
+                }
                 low = index
                 peak = index
             } else if value < values[low] || (peak == low && value == values[low]) {
@@ -106,7 +109,9 @@ struct SectionDetector {
                 peak = index
             }
         }
-        if peak > low { ranges.append(low ... peak) }
+        if peak > low {
+            ranges.append(low ... peak)
+        }
         return ranges
     }
 

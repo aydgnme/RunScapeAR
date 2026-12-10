@@ -32,8 +32,12 @@ public struct RenderLine: Sendable, Equatable {
         guard let first = vertices.first, let last = vertices.last else {
             return Coordinate(latitude: 0, longitude: 0)
         }
-        if distance <= first.distance { return first.coordinate }
-        if distance >= last.distance { return last.coordinate }
+        if distance <= first.distance {
+            return first.coordinate
+        }
+        if distance >= last.distance {
+            return last.coordinate
+        }
         let index = segmentIndex(atDistance: distance)
         let start = vertices[index]
         let end = vertices[index + 1]
@@ -54,7 +58,8 @@ struct LineSimplifier {
 
     func simplify(_ samples: [CourseSample]) -> RenderLine {
         guard samples.count > 2, let origin = samples.first?.coordinate else {
-            return RenderLine(vertices: samples.map { RenderLine.Vertex(coordinate: $0.coordinate, distance: $0.distance) })
+            return RenderLine(vertices: samples
+                .map { RenderLine.Vertex(coordinate: $0.coordinate, distance: $0.distance) })
         }
         let points = samples.map { Geodesy.planar($0.coordinate, origin: origin) }
         var tolerance = thresholds.renderTolerance

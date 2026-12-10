@@ -22,13 +22,9 @@ public struct SurfaceFitter: Sendable {
         surfaceWidth: Float,
         surfaceDepth: Float
     ) -> Float? {
-        guard routeWidth > 0, routeDepth > 0 else {
-            return nil
-        }
-
-        guard
-            surfaceWidth >= minimumSurfaceDimension,
-            surfaceDepth >= minimumSurfaceDimension
+        guard routeWidth > 0, routeDepth > 0,
+              surfaceWidth >= minimumSurfaceDimension,
+              surfaceDepth >= minimumSurfaceDimension
         else {
             return nil
         }

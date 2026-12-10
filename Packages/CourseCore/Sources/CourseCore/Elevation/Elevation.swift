@@ -71,7 +71,6 @@ struct ElevationValidator {
         let usable = cleaned.lazy.filter { $0 != nil }.count
         return Double(usable) / Double(cleaned.count) >= thresholds.minimumUsableElevationShare
     }
-
 }
 
 /// The single processed elevation series behind every number the user sees (D6): gain, loss,
@@ -147,8 +146,12 @@ enum Resampler {
     static func interpolate(xs: [Double], ys: [Double], at queries: [Double]) -> [Double] {
         guard let firstX = xs.first, let lastX = xs.last else { return queries.map { _ in 0 } }
         return queries.map { query in
-            if query <= firstX { return ys[0] }
-            if query >= lastX { return ys[ys.count - 1] }
+            if query <= firstX {
+                return ys[0]
+            }
+            if query >= lastX {
+                return ys[ys.count - 1]
+            }
             let upper = firstIndex(in: xs, greaterThan: query)
             let lower = upper - 1
             let span = xs[upper] - xs[lower]

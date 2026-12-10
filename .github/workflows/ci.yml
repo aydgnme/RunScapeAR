@@ -54,6 +54,11 @@ jobs:
           swift test \
             --package-path Packages/DataLayer
 
+      - name: Test CourseCore
+        run: |
+          swift test \
+            --package-path Packages/CourseCore
+
       - name: Test Platform
         run: |
           swift test \

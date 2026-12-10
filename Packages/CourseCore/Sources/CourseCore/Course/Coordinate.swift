@@ -55,8 +55,12 @@ enum Geodesy {
     /// Wraps a longitude difference into −180…180 so date-line crossings stay short.
     static func normalizedLongitudeDelta(_ delta: Double) -> Double {
         var value = delta.truncatingRemainder(dividingBy: 360)
-        if value > 180 { value -= 360 }
-        if value < -180 { value += 360 }
+        if value > 180 {
+            value -= 360
+        }
+        if value < -180 {
+            value += 360
+        }
         return value
     }
 }

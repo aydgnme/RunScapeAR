@@ -2,7 +2,7 @@
 
 <p align="left">
   <img src="https://img.shields.io/badge/Swift-6-orange?logo=swift" alt="Swift 6">
-  <img src="https://img.shields.io/badge/iOS-17%2B-black?logo=apple" alt="iOS 17+">
+  <img src="https://img.shields.io/badge/iOS-18%2B-black?logo=apple" alt="iOS 18+">
   <img src="https://img.shields.io/badge/ARKit-SceneKit-blue" alt="ARKit + SceneKit">
   <img src="https://img.shields.io/badge/Architecture-Clean%20Architecture-green" alt="Clean Architecture">
 </p>
@@ -255,7 +255,7 @@ Stable SceneKit Route on Surface
 
 - macOS
 - Xcode
-- iOS 17+
+- iOS 18+
 - Swift 6
 - Homebrew
 

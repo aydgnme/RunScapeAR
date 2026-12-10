@@ -14,15 +14,23 @@ enum Fixture {
         var xml = #"<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="tests">"#
         let point = kind == "trk" ? "trkpt" : "rtept"
         xml += "<\(kind)>"
-        if let name { xml += "<name>\(name)</name>" }
-        if kind == "trk" { xml += "<trkseg>" }
+        if let name {
+            xml += "<name>\(name)</name>"
+        }
+        if kind == "trk" {
+            xml += "<trkseg>"
+        }
         for (index, elevation) in elevations.enumerated() {
             let latitude = 46 + Double(index) * spacing / metresPerDegreeLatitude
             xml += #"<\#(point) lat="\#(latitude)" lon="10">"#
-            if let elevation { xml += "<ele>\(elevation)</ele>" }
+            if let elevation {
+                xml += "<ele>\(elevation)</ele>"
+            }
             xml += "</\(point)>"
         }
-        if kind == "trk" { xml += "</trkseg>" }
+        if kind == "trk" {
+            xml += "</trkseg>"
+        }
         xml += "</\(kind)></gpx>"
         return Data(xml.utf8)
     }
@@ -65,9 +73,9 @@ struct StubElevationProvider: ElevationProvider {
     func elevations(for coordinates: [Coordinate]) async throws -> [Double?] {
         switch behaviour {
         case let .constant(value):
-            return coordinates.enumerated().map { index, _ in value + Double(index) }
+            coordinates.indices.map { value + Double($0) }
         case .uncovered:
-            return coordinates.map { _ in nil }
+            coordinates.map { _ in nil }
         case .failing:
             throw Offline()
         }

@@ -93,7 +93,11 @@ public struct CourseAnalyzer: Sendable {
         let builder = ProfileBuilder(thresholds: thresholds)
         let validator = ElevationValidator(thresholds: thresholds)
         let cleaned = validator.clean(samples)
-        if validator.isUsable(cleaned), let profile = builder.build(distances: distances, elevations: cleaned, source: .gpx) {
+        if validator.isUsable(cleaned), let profile = builder.build(
+            distances: distances,
+            elevations: cleaned,
+            source: .gpx
+        ) {
             return (.available(.gpx), profile)
         }
         guard let elevationProvider else { return (.pending, nil) }
