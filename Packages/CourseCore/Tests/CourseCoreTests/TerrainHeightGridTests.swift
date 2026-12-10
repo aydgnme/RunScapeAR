@@ -1,8 +1,7 @@
 import CoreGraphics
-import Domain
+@testable import CourseCore
 import Foundation
 import ImageIO
-@testable import Platform
 import Testing
 import UniformTypeIdentifiers
 
@@ -40,21 +39,6 @@ func terrainRouteSamplingMatchesMeshTriangleInsteadOfCuttingThroughSaddle() thro
     #expect(grid.elevation(at: SIMD2(0.75, 0.75)) == 50)
 }
 
-@MainActor
-@Test(.enabled(if: ProcessInfo.processInfo.environment["RUN_LIVE_TERRAIN_TEST"] == "1"))
-func realAlpineTerrainLoadsFromPublicTiles() async throws {
-    let geometry = try #require(RouteMapGeometry(points: [
-        TrackPoint(latitude: 45.85, longitude: 6.86, altitude: 2000, distance: 0),
-        TrackPoint(latitude: 45.88, longitude: 6.91, altitude: 3000, distance: 5000)
-    ]))
-    let grid = try await TerrainElevationLoader().load(geometry: geometry)
-    #expect(grid.size == 65)
-    #expect(grid.minimum > 0)
-    #expect(grid.maximum < 9000)
-    #expect(grid.maximum - grid.minimum > 500)
-}
-
-@MainActor
 @Test
 func terrainPNGDecoderPreservesMetersAndNorthSouthRows() throws {
     let size = 256
@@ -76,7 +60,14 @@ func terrainPNGDecoderPreservesMetersAndNorthSouthRows() throws {
     let destination = try #require(CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
     CGImageDestinationAddImage(destination, image, nil)
     #expect(CGImageDestinationFinalize(destination))
-    let grid = try TerrainElevationLoader().decode(data as Data)
+    let grid = try TerrariumDecoder().decode(data as Data)
     #expect(grid.elevation(at: SIMD2(0.5, 0)) == 10)
     #expect(grid.elevation(at: SIMD2(0.5, 1)) == 100)
+}
+
+@Test
+func terrariumDecoderRejectsNonTileImages() {
+    #expect(throws: TerrariumDecoder.DecodeError.unreadableImage) {
+        try TerrariumDecoder().decode(Data("not a png".utf8))
+    }
 }

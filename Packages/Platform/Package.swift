@@ -15,7 +15,8 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(path: "../Domain")
+        .package(path: "../Domain"),
+        .package(path: "../CourseCore")
     ],
     targets: [
         .target(
@@ -24,6 +25,10 @@ let package = Package(
                 .product(
                     name: "Domain",
                     package: "Domain"
+                ),
+                .product(
+                    name: "CourseCore",
+                    package: "CourseCore"
                 )
             ]
         ),
