@@ -24,12 +24,10 @@ public struct AnalysisThresholds: Sendable, Equatable {
     public var elevationRange: ClosedRange<Double> = -500 ... 9000
     /// Share of points that must carry a usable elevation for GPX elevation to be used at all.
     public var minimumUsableElevationShare = 0.9
-    /// A sample-to-sample change steeper than this (percent) is a spike candidate…
+    /// A single sample jumping away from both neighbours steeper than this (percent) is a spike…
     public var spikeGradient = 100.0
     /// …but only if it also jumps by at least this many metres.
     public var spikeMinimumJump = 10.0
-    /// After this many consecutive rejected samples the validator re-anchors (a real step, not a spike).
-    public var spikeReanchorCount = 5
 
     // MARK: Profile smoothing
 

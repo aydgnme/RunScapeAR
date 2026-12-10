@@ -14,41 +14,56 @@ public protocol ElevationProvider: Sendable {
     func elevations(for coordinates: [Coordinate]) async throws -> [Double?]
 }
 
-/// Removes impossible values and isolated spikes. Never invents values: rejected samples become nil.
+/// Removes impossible values and isolated single-sample spikes. Never invents values: rejected
+/// samples become nil. A real step in the terrain (several samples at the new level) is kept.
 struct ElevationValidator {
     let thresholds: AnalysisThresholds
+
+    private struct Point {
+        let elevation: Double
+        let distance: Double
+    }
 
     func clean(_ samples: [CourseSample]) -> [Double?] {
         let ranged = samples.map { sample in
             sample.elevation.flatMap { thresholds.elevationRange.contains($0) ? $0 : nil }
         }
-        guard let start = Self.median(of: ranged.lazy.compactMap { $0 }.prefix(9)),
-              let firstDistance = zip(ranged, samples).first(where: { $0.0 != nil })?.1.distance
-        else { return ranged }
-
+        let valid = ranged.indices.compactMap { index in
+            ranged[index].map { (index, Point(elevation: $0, distance: samples[index].distance)) }
+        }
+        let points = valid.map(\.1)
         var result = ranged
-        var anchor = (elevation: start, distance: firstDistance)
-        var rejected: [Int] = []
-        for index in ranged.indices {
-            guard let value = ranged[index] else { continue }
-            let distance = samples[index].distance
-            guard isSpike(value, at: distance, from: anchor) else {
-                rejected.removeAll()
-                anchor = (value, distance)
-                continue
-            }
-            rejected.append(index)
-            result[index] = nil
-            if rejected.count >= thresholds.spikeReanchorCount {
-                // A consistent run of "spikes" is a real step in the terrain: keep it.
-                for restored in rejected {
-                    result[restored] = ranged[restored]
-                }
-                rejected.removeAll()
-                anchor = (value, distance)
-            }
+        for position in points.indices where isSpike(at: position, in: points) {
+            result[valid[position].0] = nil
         }
         return result
+    }
+
+    /// Interior: steep jump away from both neighbours, in the same direction.
+    /// End point: steep jump away from its neighbour while that neighbour agrees with the next one.
+    private func isSpike(at position: Int, in points: [Point]) -> Bool {
+        let point = points[position]
+        let previous = position > 0 ? points[position - 1] : nil
+        let next = position + 1 < points.count ? points[position + 1] : nil
+        switch (previous, next) {
+        case let (.some(before), .some(after)):
+            let sameSide = (point.elevation - before.elevation) * (point.elevation - after.elevation) > 0
+            return sameSide && isJump(point, from: before) && isJump(point, from: after)
+        case let (.none, .some(after)):
+            let confirm = position + 2 < points.count ? points[position + 2] : nil
+            return isJump(point, from: after) && confirm.map { !isJump(after, from: $0) } == true
+        case let (.some(before), .none):
+            let confirm = position >= 2 ? points[position - 2] : nil
+            return isJump(point, from: before) && confirm.map { !isJump(before, from: $0) } == true
+        case (.none, .none):
+            return false
+        }
+    }
+
+    private func isJump(_ point: Point, from other: Point) -> Bool {
+        let jump = abs(point.elevation - other.elevation)
+        let horizontal = max(abs(point.distance - other.distance), 1)
+        return jump >= thresholds.spikeMinimumJump && jump / horizontal * 100 > thresholds.spikeGradient
     }
 
     func isUsable(_ cleaned: [Double?]) -> Bool {
@@ -57,19 +72,6 @@ struct ElevationValidator {
         return Double(usable) / Double(cleaned.count) >= thresholds.minimumUsableElevationShare
     }
 
-    private func isSpike(_ value: Double, at distance: Double, from anchor: (elevation: Double, distance: Double))
-        -> Bool {
-        let jump = abs(value - anchor.elevation)
-        let horizontal = max(distance - anchor.distance, 1)
-        return jump >= thresholds.spikeMinimumJump && jump / horizontal * 100 > thresholds.spikeGradient
-    }
-
-    private static func median(of values: some Sequence<Double>) -> Double? {
-        let sorted = values.sorted()
-        guard !sorted.isEmpty else { return nil }
-        let middle = sorted.count / 2
-        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
-    }
 }
 
 /// The single processed elevation series behind every number the user sees (D6): gain, loss,

@@ -100,7 +100,8 @@ struct SectionDetector {
                 if peak > low { ranges.append(low ... peak) }
                 low = index
                 peak = index
-            } else if value < values[low] {
+            } else if value < values[low] || (peak == low && value == values[low]) {
+                // Before any rise, follow flat ground forward so a climb starts where it starts.
                 low = index
                 peak = index
             }
