@@ -49,6 +49,10 @@ final class CourseSession: Identifiable {
     private var terrainService: TerrainService?
     private var onTerrain: ((Set<TileKey>) -> Void)?
     private var appliedSatellite = false
+    /// Bumps each time a terrain stage lands (first load or a satellite switch); the AR view
+    /// watches it to pick up the new texture.
+    private(set) var terrainRevision = 0
+    private(set) var isLoadingTerrain = false
     private var appliedLabels = true
 
     init(course: Course, settings: AppSettings = AppSettings()) {
@@ -141,7 +145,9 @@ final class CourseSession: Identifiable {
         let satellite = settings.showsSatelliteOnTerrain && !preview
         appliedSatellite = satellite
         let onTerrain = onTerrain
+        isLoadingTerrain = true
         terrainTask = Task { [weak self] in
+            defer { self?.isLoadingTerrain = false }
             do {
                 let (field, keys) = try await terrain.field(for: course)
                 var imagery: ImageryRaster?
@@ -161,6 +167,7 @@ final class CourseSession: Identifiable {
                 controller.applyTerrain(staged, animated: !reduceMotion)
                 invalidateFlight() // the route now sits on the terrain
                 terrainStatus = .ready
+                terrainRevision += 1
                 onTerrain?(keys.union(imageryKeys))
                 if flashHardest, let hardest {
                     try await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.6))

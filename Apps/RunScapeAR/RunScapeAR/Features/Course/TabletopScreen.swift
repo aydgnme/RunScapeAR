@@ -35,6 +35,14 @@ struct TabletopScreen: View {
                         .padding(.vertical, 10)
                         .background(.regularMaterial, in: Capsule())
                         .accessibilityIdentifier("table-flight-readout")
+                } else if let note = satelliteNote, controller?.isPlaced == true {
+                    Text(note)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(TrailTheme.ink)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .accessibilityIdentifier("table-satellite-note")
                 } else if let controller {
                     hint(for: controller.state)
                 }
@@ -42,6 +50,11 @@ struct TabletopScreen: View {
             .padding(16)
         }
         .statusBarHidden()
+        // A new terrain stage (satellite switched): the table model takes its texture.
+        .onChange(of: session.terrainRevision) {
+            guard let scene = session.controller.currentScene else { return }
+            controller?.setTerrainTexture(from: scene, contourFormat: session.controller.contourFormat)
+        }
         // The card in the room: redrawn only when what it says changes.
         .onChange(of: controller?.isPlaced == true ? cardContent : nil, initial: true) { _, content in
             controller?.setCard(content.flatMap(ARCourseCard.image))
@@ -73,6 +86,9 @@ struct TabletopScreen: View {
         HStack {
             roundButton("xmark", label: "Close table view", identifier: "close-table", action: onClose)
             Spacer()
+            if session.controller.hasTerrain {
+                satelliteToggle
+            }
             if controller?.isPlaced == true {
                 roundButton(
                     "arrow.up.and.down.and.arrow.left.and.right",
@@ -113,6 +129,37 @@ struct TabletopScreen: View {
         }
         .foregroundStyle(TrailTheme.ink)
         .frame(maxWidth: 420)
+    }
+
+    /// Satellite or topographic terrain, right here in the room. Same switch as in Settings.
+    private var satelliteToggle: some View {
+        let on = session.settings.showsSatelliteOnTerrain
+        return Button {
+            session.settings.showsSatelliteOnTerrain.toggle()
+            session.applySettings()
+        } label: {
+            Label("Satellite", systemImage: on ? "globe.europe.africa.fill" : "globe.europe.africa")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(on ? AnyShapeStyle(TrailTheme.ink) : AnyShapeStyle(.regularMaterial), in: Capsule())
+                .foregroundStyle(on ? AnyShapeStyle(TrailTheme.canvas) : AnyShapeStyle(TrailTheme.ink))
+        }
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityIdentifier("table-satellite")
+    }
+
+    /// Shown instead of the placement hint while imagery loads, or when it couldn't.
+    private var satelliteNote: String? {
+        if session.isLoadingTerrain {
+            return session.settings.showsSatelliteOnTerrain
+                ? "Loading satellite imagery…"
+                : "Switching to the topographic map…"
+        }
+        if session.settings.showsSatelliteOnTerrain, session.controller.hasTerrain, !session.usesSatelliteImagery {
+            return "Satellite imagery isn't available here or offline"
+        }
+        return nil
     }
 
     private var cardContent: ARCourseCard.Content {

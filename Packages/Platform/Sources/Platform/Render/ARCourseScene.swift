@@ -96,43 +96,6 @@
             model.addChildNode(cardNode)
         }
 
-        // MARK: Course card
-
-        /// Shows `image` as a card standing on the table to the right of the model, half the
-        /// model's width; nil hides it. Pinch, twist and drag carry it along with the model.
-        public func setCard(_ image: CGImage?) {
-            guard let image, image.width > 0 else {
-                cardNode.isHidden = true
-                return
-            }
-            let (low, high) = model.boundingBox
-            let span = max(high.x - low.x, high.z - low.z, 0.01)
-            let width = CGFloat(span) * 0.5
-            let height = width * CGFloat(image.height) / CGFloat(image.width)
-            let plane = (cardNode.geometry as? SCNPlane) ?? Self.cardPlane()
-            plane.width = width
-            plane.height = height
-            plane.firstMaterial?.diffuse.contents = image
-            cardNode.geometry = plane
-            // Bottom edge just above the table, left edge a little clear of the model.
-            cardNode.simdPosition = SIMD3(
-                high.x + Float(width) / 2 + span * 0.05,
-                low.y + Float(height) / 2 + span * 0.02,
-                (low.z + high.z) / 2
-            )
-            cardNode.isHidden = false
-        }
-
-        private static func cardPlane() -> SCNPlane {
-            let plane = SCNPlane(width: 1, height: 1)
-            let material = SCNMaterial()
-            material.lightingModel = .constant
-            material.isDoubleSided = true
-            material.blendMode = .alpha
-            plane.materials = [material]
-            return plane
-        }
-
         private static func buildMarker(_ node: SCNNode) {
             let forest = UIColor(red: 0x24 / 255, green: 0x3E / 255, blue: 0x32 / 255, alpha: 1)
             let dot = SCNSphere(radius: 0.012)
@@ -381,6 +344,60 @@
 
         nonisolated static func position(_ transform: simd_float4x4) -> SIMD3<Float> {
             SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
+        }
+    }
+
+    public extension TabletopController {
+        // MARK: Terrain imagery
+
+        /// Swaps the terrain's look (satellite or topographic) without rebuilding the model: same
+        /// DEM, same mesh, only the texture differs. Returns false when the model has no terrain.
+        @discardableResult
+        func setTerrainTexture(from scene: PreparedCourseScene, contourFormat: ((Double) -> String)?) -> Bool {
+            guard let terrain = scene.terrain,
+                  let node = model.childNode(withName: SceneKitBuffers.terrainNodeName, recursively: false)
+            else { return false }
+            let image = contourFormat.flatMap { SceneLabels.labelledTexture(terrain.texture, format: $0) }
+                ?? terrain.texture.cgImage()
+            node.geometry?.materials = [SceneKitBuffers.material(texture: image)]
+            return true
+        }
+
+        // MARK: Course card
+
+        /// Shows `image` as a card standing on the table to the right of the model, half the
+        /// model's width; nil hides it. Pinch, twist and drag carry it along with the model.
+        func setCard(_ image: CGImage?) {
+            guard let image, image.width > 0 else {
+                cardNode.isHidden = true
+                return
+            }
+            let (low, high) = model.boundingBox
+            let span = max(high.x - low.x, high.z - low.z, 0.01)
+            let width = CGFloat(span) * 0.5
+            let height = width * CGFloat(image.height) / CGFloat(image.width)
+            let plane = (cardNode.geometry as? SCNPlane) ?? Self.cardPlane()
+            plane.width = width
+            plane.height = height
+            plane.firstMaterial?.diffuse.contents = image
+            cardNode.geometry = plane
+            // Bottom edge just above the table, left edge a little clear of the model.
+            cardNode.simdPosition = SIMD3(
+                high.x + Float(width) / 2 + span * 0.05,
+                low.y + Float(height) / 2 + span * 0.02,
+                (low.z + high.z) / 2
+            )
+            cardNode.isHidden = false
+        }
+
+        private static func cardPlane() -> SCNPlane {
+            let plane = SCNPlane(width: 1, height: 1)
+            let material = SCNMaterial()
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.blendMode = .alpha
+            plane.materials = [material]
+            return plane
         }
     }
 
