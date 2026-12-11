@@ -39,13 +39,19 @@ public enum SceneKitBuffers {
 public extension SceneKitBuffers {
     /// A standalone copy of the course model (terrain or base, plus route) for another scene such
     /// as AR. Never shares nodes with the 3D view. Centred on x/z, standing on y = 0.
-    static func model(_ prepared: PreparedCourseScene) -> SCNNode {
+    static func model(
+        _ prepared: PreparedCourseScene,
+        line: RenderLine? = nil,
+        callouts: [CalloutLabel] = [],
+        contourFormat: ((Double) -> String)? = nil
+    ) -> SCNNode {
         let root = SCNNode()
         root.name = "course-model"
         let route: MeshBuffers
         if let terrain = prepared.terrain {
             let surface = geometry(terrain.mesh, colors: false)
-            surface.materials = [material(texture: terrain.texture.cgImage())]
+            let image = contourFormat.flatMap { SceneLabels.labelledTexture(terrain.texture, format: $0) }
+            surface.materials = [material(texture: image ?? terrain.texture.cgImage())]
             root.addChildNode(SCNNode(geometry: surface))
             route = terrain.routeDraped
         } else {
@@ -54,9 +60,16 @@ public extension SceneKitBuffers {
             root.addChildNode(SCNNode(geometry: base))
             route = prepared.routeFlat
         }
+        let routeLine = line
         let line = geometry(route, colors: true)
         line.materials = [material()]
         root.addChildNode(SCNNode(geometry: line))
+        if let route = routeLine {
+            for label in callouts {
+                let point = prepared.routePoint(on: route, atDistance: label.distance)
+                root.addChildNode(calloutNode(label, at: point, height: CourseSceneController.calloutHeight))
+            }
+        }
         return root
     }
 }
@@ -88,7 +101,14 @@ public final class CourseSceneController {
     let routeNode = SCNNode()
     let highlightNode = SCNNode()
     let markerNode = SCNNode()
+    /// Elevation callouts; outside `modelRoot` so they don't count against the route's draw budget.
+    let calloutRoot = SCNNode()
     private(set) var terrainNode: SCNNode?
+    private var callouts: [CalloutLabel] = []
+    /// Formats contour numbers on the terrain (units follow the app's setting); nil hides them.
+    public var contourFormat: ((Double) -> String)?
+    /// Callout height in model units (the course's longest side is 1).
+    nonisolated static let calloutHeight: Float = 0.032
     private var prepared: PreparedCourseScene?
     private var line: RenderLine?
     private var selection: CourseSection?
@@ -151,6 +171,36 @@ public final class CourseSceneController {
         cameraNode.camera?.fieldOfView = 45
         cameraNode.camera?.projectionDirection = .horizontal
         scene.rootNode.addChildNode(cameraNode)
+        calloutRoot.name = "callouts"
+        scene.rootNode.addChildNode(calloutRoot)
+    }
+
+    /// Summit, low point and key-climb tops above the route. Rebuilt when the surface changes.
+    public func setCallouts(_ labels: [CalloutLabel]) {
+        callouts = labels
+        placeCallouts()
+    }
+
+    /// What the 3D view shows, for a standalone copy (AR).
+    public var currentLine: RenderLine? {
+        line
+    }
+
+    public var currentCallouts: [CalloutLabel] {
+        callouts
+    }
+
+    public var calloutCount: Int {
+        calloutRoot.childNodes.count
+    }
+
+    private func placeCallouts() {
+        calloutRoot.childNodes.forEach { $0.removeFromParentNode() }
+        guard let prepared, let line else { return }
+        for label in callouts {
+            let point = prepared.routePoint(on: line, atDistance: label.distance)
+            calloutRoot.addChildNode(SceneKitBuffers.calloutNode(label, at: point, height: Self.calloutHeight))
+        }
     }
 
     /// Geometry-bearing nodes under the model: the draw-call budget (≤ 3).
@@ -174,6 +224,7 @@ public final class CourseSceneController {
         baseNode.isHidden = false
         baseNode.opacity = 1
         setRoute(flat.routeFlat)
+        placeCallouts()
         resetCamera()
     }
 
@@ -185,7 +236,7 @@ public final class CourseSceneController {
         prepared = scene
         let node = terrainNode ?? SCNNode()
         let geometry = SceneKitBuffers.geometry(terrain.mesh, colors: false)
-        geometry.materials = [SceneKitBuffers.material(texture: terrain.texture.cgImage())]
+        geometry.materials = [terrainMaterial(terrain.texture)]
         node.geometry = geometry
         if node.parent == nil {
             modelRoot.insertChildNode(node, at: 0)
@@ -357,6 +408,7 @@ public final class CourseSceneController {
         baseNode.isHidden = true
         setRoute(terrain.routeDraped)
         refreshOverlays() // highlight and marker follow the new surface
+        placeCallouts()
     }
 
     private func setRoute(_ mesh: MeshBuffers) {

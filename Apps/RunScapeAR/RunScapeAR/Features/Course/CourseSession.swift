@@ -32,10 +32,48 @@ final class CourseSession: Identifiable {
     private(set) var scrubDistance: Double?
     private var terrainTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
+    let settings: AppSettings
+    /// Info card numbers; recomputed only when the pace settings change, never per frame.
+    private(set) var insights: CourseInsights?
+    private var appliedPace: PaceSettings?
+    private var terrainService: TerrainService?
+    private var onTerrain: ((Set<TileKey>) -> Void)?
+    private var appliedSatellite = false
+    private var appliedLabels = true
 
-    init(course: Course) {
+    init(course: Course, settings: AppSettings = AppSettings()) {
         self.course = course
+        self.settings = settings
         chartPoints = Self.thin(course.profile)
+        refreshInsights()
+    }
+
+    /// Settings changed (or the course opened): labels, estimates and the terrain imagery follow.
+    func applySettings() {
+        refreshInsights()
+        if settings.showsElevationLabels {
+            controller.contourFormat = { CourseFormat.elevation($0) }
+            controller.setCallouts(ElevationCallout.callouts(for: course).map {
+                CalloutLabel(distance: $0.distance, text: CourseFormat.callout($0), emphasised: $0.kind == .summit)
+            })
+        } else {
+            controller.contourFormat = nil
+            controller.setCallouts([])
+        }
+        let labelsChanged = settings.showsElevationLabels != appliedLabels
+        appliedLabels = settings.showsElevationLabels
+        guard controller.hasTerrain else { return }
+        if settings.showsSatelliteOnTerrain != appliedSatellite {
+            reloadTerrain() // imagery needs its tiles: the terrain stage is rebuilt
+        } else if labelsChanged {
+            controller.refreshTerrainTexture() // contour numbers live in the texture
+        }
+    }
+
+    private func refreshInsights() {
+        guard appliedPace != settings.pace else { return }
+        appliedPace = settings.pace
+        insights = CourseInsights(course: course, settings: settings.pace)
     }
 
     var id: String {
@@ -65,6 +103,9 @@ final class CourseSession: Identifiable {
             return
         }
         controller.show(flat, line: course.renderLine)
+        if !preview {
+            applySettings()
+        }
         if preview {
             controller.setTurntable(!reduceMotion)
         } else if firstOpen, !reduceMotion {
@@ -74,19 +115,43 @@ final class CourseSession: Identifiable {
             terrainStatus = .unavailable("Terrain not downloaded · climbs ready")
             return
         }
+        terrainService = terrain
+        self.onTerrain = onTerrain
+        loadTerrain(terrain, reduceMotion: reduceMotion, flashHardest: firstOpen && !preview, preview: preview)
+    }
+
+    private func reloadTerrain() {
+        guard let terrainService else { return }
+        loadTerrain(terrainService, reduceMotion: true, flashHardest: false, preview: false)
+    }
+
+    private func loadTerrain(_ terrain: TerrainService, reduceMotion: Bool, flashHardest: Bool, preview: Bool) {
+        terrainTask?.cancel()
         let course = course
+        let satellite = settings.showsSatelliteOnTerrain && !preview
+        appliedSatellite = satellite
+        let onTerrain = onTerrain
         terrainTask = Task { [weak self] in
             do {
                 let (field, keys) = try await terrain.field(for: course)
-                let staged = await Task.detached(priority: .userInitiated) {
-                    CourseSceneBuilder().withTerrain(course, field: field, tileKeys: keys)
+                var imagery: ImageryRaster?
+                var imageryKeys: Set<TileKey> = []
+                if satellite {
+                    // Imagery is optional: without it the topographic shading stays.
+                    if let loaded = try? await ImageryLoader(store: terrain.loader.store).load(field.extent) {
+                        imagery = loaded.raster
+                        imageryKeys = loaded.keys
+                    }
+                }
+                let staged = await Task.detached(priority: .userInitiated) { [imagery] in
+                    CourseSceneBuilder().withTerrain(course, field: field, tileKeys: keys, imagery: imagery)
                 }.value
                 try Task.checkCancellation()
                 guard let self else { return }
                 controller.applyTerrain(staged, animated: !reduceMotion)
                 terrainStatus = .ready
-                onTerrain?(keys)
-                if firstOpen, !preview, let hardest {
+                onTerrain?(keys.union(imageryKeys))
+                if flashHardest, let hardest {
                     try await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.6))
                     controller.flash(hardest)
                 }
@@ -101,6 +166,10 @@ final class CourseSession: Identifiable {
         }
     }
 
+    var usesSatelliteImagery: Bool {
+        controller.currentScene?.terrain?.texture.usesImagery ?? false
+    }
+
     func close() {
         terrainTask?.cancel()
         fadeTask?.cancel()
@@ -113,6 +182,13 @@ final class CourseSession: Identifiable {
     func select(_ section: CourseSection?, reduceMotion: Bool) {
         selection = section
         controller.select(section, animated: !reduceMotion)
+    }
+
+    /// The info card's "To the summit": the marker jumps there, as if scrubbed.
+    func focusSummit(reduceMotion: Bool) {
+        guard let summit = insights?.summit.distance else { return }
+        scrub(to: summit)
+        endScrub()
     }
 
     func resetCamera(reduceMotion: Bool) {

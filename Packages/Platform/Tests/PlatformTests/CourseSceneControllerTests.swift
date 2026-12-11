@@ -50,6 +50,43 @@ struct CourseSceneControllerTests {
         #expect(SceneKitBuffers.model(flat).childNodes.count == 2)
     }
 
+    @Test func calloutsFollowTheRouteAndTheSurface() async throws {
+        let course = try await course()
+        let (flat, terrain) = try stages(course)
+        let controller = CourseSceneController()
+        controller.show(flat, line: course.renderLine)
+        controller.setCallouts([CalloutLabel(distance: 1000, text: "1,200 m", emphasised: true)])
+        #expect(controller.calloutCount == 1)
+        let before = try #require(controller.calloutRoot.childNodes.first).simdPosition
+        #expect(before == flat.routePoint(on: course.renderLine, atDistance: 1000))
+        controller.applyTerrain(terrain, animated: false)
+        let after = try #require(controller.calloutRoot.childNodes.first).simdPosition
+        #expect(after == terrain.routePoint(on: course.renderLine, atDistance: 1000), "re-placed on the terrain")
+        #expect(controller.drawableNodeCount <= 3, "callouts stay out of the route's draw budget")
+        controller.setCallouts([])
+        #expect(controller.calloutCount == 0)
+    }
+
+    @Test func tabletopModelCarriesTheCallouts() async throws {
+        let course = try await course()
+        let (_, terrain) = try stages(course)
+        let label = CalloutLabel(distance: 500, text: "1,050 m", emphasised: false)
+        let model = SceneKitBuffers.model(
+            terrain,
+            line: course.renderLine,
+            callouts: [label],
+            contourFormat: { "\($0)" }
+        )
+        #expect(model.childNodes.count == 3, "terrain + route + one callout")
+    }
+
+    @Test func pillImagesHaveTextWidth() throws {
+        let short = try #require(SceneLabels.pill("1 m", emphasised: false))
+        let long = try #require(SceneLabels.pill("Summit 2,345 m", emphasised: true))
+        #expect(long.width > short.width)
+        #expect(long.height == short.height)
+    }
+
     @Test func pausingStopsTheScene() {
         let controller = CourseSceneController()
         controller.isPaused = true

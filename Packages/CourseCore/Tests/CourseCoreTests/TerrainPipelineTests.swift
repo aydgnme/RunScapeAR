@@ -289,6 +289,31 @@ struct TerrainTextureTests {
         #expect(contourPixels > 0)
     }
 
+    @Test func indexContoursGetReadableLabels() throws {
+        // Gentle east-facing slope: 4 m per column, 128 m relief → 50 m contours, index every 100 m.
+        let texture = try TerrainTextureRenderer(maximumSide: 512)
+            .render(field { column, _ in 1000 + Double(column) * 4 })
+        #expect(!texture.contourLabels.isEmpty)
+        for label in texture.contourLabels {
+            #expect(label.elevation.truncatingRemainder(dividingBy: 100) == 0, "only index contours are labelled")
+            #expect(abs(label.angle) <= .pi / 2 + 1e-9, "never upside down")
+        }
+        #expect(try TerrainTextureRenderer(maximumSide: 64).render(field { _, _ in 1200 }).contourLabels.isEmpty)
+    }
+
+    @Test func imageryReplacesTheHillshadeWhereItCovers() throws {
+        struct Solid: TerrainImagery {
+            func colour(atUnit unit: SIMD2<Double>) -> SIMD3<Double>? {
+                SIMD3(10, 120, 30)
+            }
+        }
+        let texture = try TerrainTextureRenderer(maximumSide: 64).render(field { _, _ in 1200 }, imagery: Solid())
+        #expect(texture.usesImagery)
+        #expect(Array(texture.rgba[0 ..< 3]) == [10, 120, 30])
+        let plain = try TerrainTextureRenderer(maximumSide: 64).render(field { _, _ in 1200 })
+        #expect(!plain.usesImagery)
+    }
+
     @Test func contourIntervalFollowsRelief() {
         #expect(TerrainTextureRenderer.contourInterval(relief: 30) == nil)
         #expect(TerrainTextureRenderer.contourInterval(relief: 600) == 50)

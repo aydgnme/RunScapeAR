@@ -60,9 +60,14 @@
 
         nonisolated static let anchorName = "runscape.course"
 
-        public init(scene: PreparedCourseScene) {
+        public init(
+            scene: PreparedCourseScene,
+            line: RenderLine? = nil,
+            callouts: [CalloutLabel] = [],
+            contourFormat: ((Double) -> String)? = nil
+        ) {
             fit = TabletopFit(modelSize: scene.frame.modelSize)
-            model = SceneKitBuffers.model(scene)
+            model = SceneKitBuffers.model(scene, line: line, callouts: callouts, contourFormat: contourFormat)
             super.init()
             model.simdScale = SIMD3(repeating: fit.initialScale)
             anchorContainer.addChildNode(model)

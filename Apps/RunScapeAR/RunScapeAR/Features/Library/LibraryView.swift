@@ -8,6 +8,8 @@ struct LibraryView: View {
     @State private var showsImporter = false
     @State private var showsMethod = false
     @State private var showsStorage = false
+    @State private var showsSources = false
+    @State private var showsSettings = false
     @State private var pendingDelete: CourseEntry?
 
     var body: some View {
@@ -25,6 +27,16 @@ struct LibraryView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button { showsImporter = true } label: { Label("Open a GPX file", systemImage: "plus") }
                         .accessibilityIdentifier("open-gpx")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { showsSources = true } label: {
+                        Label("Add from Apple Health or Strava", systemImage: "square.and.arrow.down")
+                    }
+                    .accessibilityIdentifier("add-from-sources")
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showsSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                        .accessibilityIdentifier("settings")
                 }
                 ToolbarItem(placement: .secondaryAction) {
                     Button { showsMethod = true } label: { Label("How climbs are found", systemImage: "info.circle") }
@@ -53,6 +65,8 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showsMethod) { ClimbMethodSheet() }
         .sheet(isPresented: $showsStorage) { StorageSheet(model: model) }
+        .sheet(isPresented: $showsSources) { ImportSheet(model: model) }
+        .sheet(isPresented: $showsSettings) { SettingsView(model: model) }
         .confirmationDialog(
             "Delete \u{201C}\(pendingDelete?.name ?? "")\u{201D}?",
             isPresented: Binding(get: { pendingDelete != nil }, set: {

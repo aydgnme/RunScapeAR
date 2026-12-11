@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		DC2FEE883082391400176CA2 /* Platform in Frameworks */ = {isa = PBXBuildFile; productRef = DC2FEE873082391400176CA2 /* Platform */; };
+		DC2FEE903082391400176CA2 /* DataLayer in Frameworks */ = {isa = PBXBuildFile; productRef = DC2FEE8F3082391400176CA2 /* DataLayer */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -37,6 +38,7 @@
 			isa = PBXFrameworksBuildPhase;
 			files = (
 				DC2FEE883082391400176CA2 /* Platform in Frameworks */,
+				DC2FEE903082391400176CA2 /* DataLayer in Frameworks */,
 			);
 		};
 		E20000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
@@ -80,6 +82,7 @@
 			name = RunScapeAR;
 			packageProductDependencies = (
 				DC2FEE873082391400176CA2 /* Platform */,
+				DC2FEE8F3082391400176CA2 /* DataLayer */,
 			);
 			productName = RunScapeAR;
 			productReference = DCE4C820307011D8003530B6 /* RunScapeAR.app */;
@@ -292,6 +295,10 @@
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSCameraUsageDescription = "RunScape uses the camera to detect surfaces and place your route in augmented reality.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "RunScape reads the GPS routes of your runs, walks and hikes so you can explore them in 3D, and your recent runs to estimate your pace. Nothing is uploaded.";
+				CODE_SIGN_ENTITLEMENTS = RunScapeAR.entitlements;
+				STRAVA_CLIENT_ID = 287695;
+				STRAVA_TOKEN_URL = "";
                 IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -328,6 +335,10 @@
 				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSCameraUsageDescription = "RunScape uses the camera to detect surfaces and place your route in augmented reality.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "RunScape reads the GPS routes of your runs, walks and hikes so you can explore them in 3D, and your recent runs to estimate your pace. Nothing is uploaded.";
+				CODE_SIGN_ENTITLEMENTS = RunScapeAR.entitlements;
+				STRAVA_CLIENT_ID = 287695;
+				STRAVA_TOKEN_URL = "";
                 IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -420,6 +431,11 @@
 		DC2FEE873082391400176CA2 /* Platform */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Platform;
+		};
+		DC2FEE8F3082391400176CA2 /* DataLayer */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DC2FEE8B3082417F00176CA2 /* XCLocalSwiftPackageReference "../../Packages/DataLayer" */;
+			productName = DataLayer;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

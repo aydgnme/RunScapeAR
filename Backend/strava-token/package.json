@@ -1,0 +1,13 @@
+{
+  "name": "runscape-strava-token",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Strava OAuth token exchange for RunScape AR. Holds the client secret; stores nothing.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

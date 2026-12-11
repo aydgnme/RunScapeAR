@@ -47,15 +47,24 @@ final class AppModel {
 
     private let library: CourseLibrary
     let terrain: TerrainService?
+    let settings: AppSettings
+    let sources: CourseSources
     /// Offline terrain per course; nil when terrain is off (UI tests run with `--offline`).
     let shelf: TerrainShelf?
     private var noticeTask: Task<Void, Never>?
     /// Courses already re-analysed after terrain arrived, so a still-pending one doesn't loop.
     private var reanalysed: Set<String> = []
 
-    init(library: CourseLibrary, terrain: TerrainService?) {
+    init(
+        library: CourseLibrary,
+        terrain: TerrainService?,
+        settings: AppSettings = AppSettings(),
+        sources: CourseSources = CourseSources(testing: true)
+    ) {
         self.library = library
         self.terrain = terrain
+        self.settings = settings
+        self.sources = sources
         shelf = terrain.map { TerrainShelf(terrain: OfflineTerrain(service: $0)) }
         shelf?.onDownloaded = { [weak self] id in
             Task { await self?.downloaded(id) }
@@ -82,7 +91,13 @@ final class AppModel {
         let analyzer = CourseAnalyzer(elevationProvider: loader.map { TerrainElevationProvider(loader: $0) })
         // A library that can't create its folder is unrecoverable; tests cover the happy path.
         let library = try! CourseLibrary(directory: directory, analyzer: analyzer) // swiftlint:disable:this force_try
-        return AppModel(library: library, terrain: loader.map { TerrainService(loader: $0) })
+        let settings = testing
+            ? AppSettings(defaults: UserDefaults(suiteName: "ui-tests-\(UUID().uuidString)") ?? .standard)
+            : AppSettings()
+        return AppModel(
+            library: library, terrain: loader.map { TerrainService(loader: $0) }, settings: settings,
+            sources: CourseSources(testing: testing)
+        )
     }
 
     func start() async {
@@ -105,13 +120,18 @@ final class AppModel {
         }
         do {
             let course = try await library.course(id: id)
-            show(CourseSession(course: course), firstOpen: entry.lastOpenedAt == nil)
+            show(CourseSession(course: course, settings: settings), firstOpen: entry.lastOpenedAt == nil)
             try? await library.markOpened(id)
             entries = await library.entries()
         } catch {
             screen = .library
             post("That course couldn't be opened")
         }
+    }
+
+    /// Settings changed: the open course follows at once.
+    func settingsChanged() {
+        session?.applySettings()
     }
 
     func showLibrary() {
@@ -136,6 +156,17 @@ final class AppModel {
             }.value
             let fallback = url.deletingPathExtension().lastPathComponent
             try await importData(data, fallbackName: fallback, isSample: false)
+        } catch {
+            importFailure = ImportFailure(error)
+        }
+    }
+
+    /// GPX from Apple Health or Strava: same import path as a file.
+    func importGPX(_ data: Data, name: String) async {
+        isImporting = true
+        defer { isImporting = false }
+        do {
+            try await importData(data, fallbackName: name, isSample: false)
         } catch {
             importFailure = ImportFailure(error)
         }

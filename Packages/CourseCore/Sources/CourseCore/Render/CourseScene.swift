@@ -49,14 +49,17 @@ public struct CourseSceneBuilder: Sendable {
 
     /// Terrain stage. The frame follows the terrain's range; horizontal positions are unchanged,
     /// so the flat route of this stage lines up exactly with the one already on screen.
-    public func withTerrain(_ course: Course, field: TerrainHeightField, tileKeys: Set<TileKey>)
-        -> PreparedCourseScene
-    {
+    public func withTerrain(
+        _ course: Course,
+        field: TerrainHeightField,
+        tileKeys: Set<TileKey>,
+        imagery: (any TerrainImagery)? = nil
+    ) -> PreparedCourseScene {
         let frame = CourseFrame(extent: field.extent, elevationRange: field.minimum ... field.maximum)
         let terrain = PreparedTerrain(
             field: field,
             mesh: TerrainGeometryBuilder().build(field, frame: frame),
-            texture: textureRenderer.render(field),
+            texture: textureRenderer.render(field, imagery: imagery),
             routeDraped: ribbon.build(
                 line: course.renderLine, profile: course.profile, frame: frame,
                 surface: TerrainSurface(field: field, frame: frame)

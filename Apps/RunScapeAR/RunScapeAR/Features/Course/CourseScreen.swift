@@ -14,6 +14,7 @@ struct CourseScreen: View {
     @State private var detent: PresentationDetent = .height(172)
     @State private var showsPanel = true
     @State private var showsTable = false
+    @State private var showsMap = false
 
     private var mediumDetent: PresentationDetent {
         .fraction(0.5)
@@ -29,12 +30,19 @@ struct CourseScreen: View {
                 CourseSceneView(controller: session.controller)
                     .ignoresSafeArea()
                     .accessibilityIdentifier("course-terrain")
+                if showsMap {
+                    CourseMapView(session: session)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                }
                 if isLandscape {
                     sidePanel(width: proxy.size.width * 0.4)
                 }
                 VStack(spacing: 10) {
                     topBar
-                    statusPill
+                    if !showsMap {
+                        statusPill
+                    }
                     if let notice {
                         Text(notice)
                             .font(.subheadline.weight(.medium))
@@ -78,8 +86,18 @@ struct CourseScreen: View {
                 onBack()
             }
             Spacer()
-            mapButton("arrow.counterclockwise", label: "Reset camera", identifier: "reset-camera") {
-                session.resetCamera(reduceMotion: reduceMotion)
+            mapButton(
+                showsMap ? "cube" : "globe.europe.africa",
+                label: showsMap ? "3D terrain" : "Satellite map",
+                identifier: "toggle-map"
+            ) {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { showsMap.toggle() }
+                session.controller.isPaused = showsMap // one renderer at a time
+            }
+            if !showsMap {
+                mapButton("arrow.counterclockwise", label: "Reset camera", identifier: "reset-camera") {
+                    session.resetCamera(reduceMotion: reduceMotion)
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -109,7 +127,7 @@ struct CourseScreen: View {
     /// on iPhones without AR, and until the course has a model to place.
     @ViewBuilder
     private var tableButton: some View {
-        if TabletopController.isSupported, detent != .large || isLandscape,
+        if TabletopController.isSupported, !showsMap, detent != .large || isLandscape,
            session.controller.currentScene != nil
         {
             Button { showsTable = true } label: {

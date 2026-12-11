@@ -19,6 +19,10 @@
 	</array>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
+	<key>StravaClientID</key>
+	<string>$(STRAVA_CLIENT_ID)</string>
+	<key>StravaTokenURL</key>
+	<string>$(STRAVA_TOKEN_URL)</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

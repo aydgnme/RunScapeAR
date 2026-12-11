@@ -32,6 +32,11 @@ struct CoursePanel: View {
                         .font(.footnote)
                         .foregroundStyle(TrailTheme.secondary)
                 }
+                if let insights = session.insights {
+                    CourseInfoCard(insights: insights, model: session.settings.pace.model) {
+                        session.focusSummit(reduceMotion: false)
+                    }
+                }
                 if let shelf = session.shelf {
                     TerrainStatusRow(
                         state: shelf.state(for: course.id),
