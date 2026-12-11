@@ -221,15 +221,42 @@ public final class CourseSceneController {
         ]), forKey: "pulse")
     }
 
+    /// Briefly shows one section without selecting or framing it (D8's pulse on the hardest climb).
+    public func flash(_ section: CourseSection) {
+        guard selection == nil, let prepared, let line else { return }
+        highlightNode.geometry = Self.highlightGeometry(prepared.highlight(section, on: line))
+        highlightNode.opacity = 0
+        highlightNode.isHidden = false
+        highlightNode.runAction(.sequence([
+            .fadeIn(duration: 0.4), .wait(duration: 0.8), .fadeOut(duration: 0.5), .hide()
+        ]), forKey: "pulse")
+    }
+
+    /// Slow continuous turn of the model (empty-library preview, D9). Off restores the heading.
+    public func setTurntable(_ enabled: Bool) {
+        if enabled {
+            modelRoot.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 40)), forKey: "turn")
+        } else {
+            modelRoot.removeAction(forKey: "turn")
+            modelRoot.eulerAngles = SCNVector3Zero
+        }
+    }
+
+    nonisolated static func highlightGeometry(_ mesh: MeshBuffers) -> SCNGeometry {
+        let geometry = SceneKitBuffers.geometry(mesh, colors: true)
+        let material = SceneKitBuffers.material()
+        material.transparencyMode = .aOne
+        material.blendMode = .alpha
+        material.writesToDepthBuffer = false
+        geometry.materials = [material]
+        return geometry
+    }
+
     private func refreshOverlays() {
+        highlightNode.removeAction(forKey: "pulse")
+        highlightNode.opacity = 1
         if let selection, let prepared, let line {
-            let geometry = SceneKitBuffers.geometry(prepared.highlight(selection, on: line), colors: true)
-            let material = SceneKitBuffers.material()
-            material.transparencyMode = .aOne
-            material.blendMode = .alpha
-            material.writesToDepthBuffer = false
-            geometry.materials = [material]
-            highlightNode.geometry = geometry
+            highlightNode.geometry = Self.highlightGeometry(prepared.highlight(selection, on: line))
             highlightNode.isHidden = false
         } else {
             highlightNode.geometry = nil
@@ -291,9 +318,17 @@ public final class CourseSceneController {
     /// The course's 3D view: orbit, zoom and pan via SceneKit's camera controls.
     public struct CourseSceneView: UIViewRepresentable {
         private let controller: CourseSceneController
+        private let interactive: Bool
+        private let accessibilityLabel: String
 
-        public init(controller: CourseSceneController) {
+        public init(
+            controller: CourseSceneController,
+            interactive: Bool = true,
+            accessibilityLabel: String = "Course terrain. Use the climb list to explore."
+        ) {
             self.controller = controller
+            self.interactive = interactive
+            self.accessibilityLabel = accessibilityLabel
         }
 
         public func makeUIView(context: Context) -> SCNView {
@@ -301,14 +336,18 @@ public final class CourseSceneController {
             controller.view = view
             view.scene = controller.scene
             view.pointOfView = controller.cameraNode
-            view.allowsCameraControl = true
+            view.allowsCameraControl = interactive
             view.defaultCameraController.interactionMode = .orbitTurntable
             view.defaultCameraController.maximumVerticalAngle = 85
             view.defaultCameraController.minimumVerticalAngle = 5
             view.antialiasingMode = .multisampling4X
-            view.backgroundColor = UIColor(red: 0xF5 / 255, green: 0xF3 / 255, blue: 0xEC / 255, alpha: 1)
+            view.backgroundColor = UIColor { traits in // DESIGN.md canvas, light and dark
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 0x17 / 255, green: 0x21 / 255, blue: 0x1D / 255, alpha: 1)
+                    : UIColor(red: 0xF5 / 255, green: 0xF3 / 255, blue: 0xEC / 255, alpha: 1)
+            }
             view.isAccessibilityElement = true
-            view.accessibilityLabel = "Course terrain. Use the climb list to explore."
+            view.accessibilityLabel = accessibilityLabel
             return view
         }
 

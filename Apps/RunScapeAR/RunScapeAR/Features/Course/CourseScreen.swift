@@ -1,0 +1,154 @@
+import Platform
+import SwiftUI
+
+/// Full-screen 3D with a pull-up panel (D5). Landscape uses a leading side sheet instead.
+struct CourseScreen: View {
+    let session: CourseSession
+    let notice: String?
+    let onBack: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @ScaledMetric(relativeTo: .body) private var collapsedHeight: CGFloat = 172
+    @State private var detent: PresentationDetent = .height(172)
+    @State private var showsPanel = true
+
+    private var mediumDetent: PresentationDetent {
+        .fraction(0.5)
+    }
+
+    private var isLandscape: Bool {
+        verticalSizeClass == .compact
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                CourseSceneView(controller: session.controller)
+                    .ignoresSafeArea()
+                    .accessibilityIdentifier("course-terrain")
+                if isLandscape {
+                    sidePanel(width: proxy.size.width * 0.4)
+                }
+                VStack(spacing: 10) {
+                    topBar
+                    statusPill
+                    if let notice {
+                        Text(notice)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(.regularMaterial, in: Capsule())
+                            .accessibilityIdentifier("notice")
+                    }
+                }
+                .padding(.leading, isLandscape ? proxy.size.width * 0.4 : 0)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: notice)
+            }
+            .onChange(of: detent) { updateVisibleArea(height: proxy.size.height) }
+            .onChange(of: isLandscape) { updateVisibleArea(height: proxy.size.height) }
+            .onAppear {
+                detent = .height(collapsedHeight)
+                updateVisibleArea(height: proxy.size.height)
+            }
+        }
+        .sheet(isPresented: Binding(get: { showsPanel && !isLandscape }, set: { _ in })) {
+            CoursePanel(session: session, onSelect: select)
+                .presentationDetents([.height(collapsedHeight), mediumDetent, .large], selection: $detent)
+                .presentationBackgroundInteraction(.enabled(upThrough: mediumDetent))
+                .presentationContentInteraction(.scrolls)
+                .presentationBackground(TrailTheme.surface)
+                .presentationCornerRadius(24)
+                .interactiveDismissDisabled()
+        }
+        .onDisappear { showsPanel = false }
+    }
+
+    private var topBar: some View {
+        HStack {
+            mapButton("chevron.left", label: "Courses", identifier: "back-to-library") {
+                showsPanel = false
+                onBack()
+            }
+            Spacer()
+            mapButton("arrow.counterclockwise", label: "Reset camera", identifier: "reset-camera") {
+                session.resetCamera(reduceMotion: reduceMotion)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
+        switch session.terrainStatus {
+        case .loading:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Loading terrain…")
+            }
+            .pillStyle()
+            .accessibilityIdentifier("terrain-pill")
+        case let .unavailable(message):
+            Label(message, systemImage: "wifi.slash")
+                .pillStyle()
+                .accessibilityIdentifier("terrain-pill")
+        case .ready:
+            EmptyView()
+        }
+    }
+
+    private func sidePanel(width: CGFloat) -> some View {
+        CoursePanel(session: session, onSelect: select)
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            .background(TrailTheme.surface)
+            .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func mapButton(
+        _ icon: String,
+        label: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .background(.regularMaterial, in: Circle())
+        }
+        .foregroundStyle(TrailTheme.ink)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func select(_ section: CourseSection?) {
+        session.select(section, reduceMotion: reduceMotion)
+    }
+
+    /// The camera frames selections in the area the panel leaves uncovered (D15).
+    private func updateVisibleArea(height: CGFloat) {
+        guard height > 0 else { return }
+        let covered: CGFloat = if isLandscape {
+            0
+        } else if detent == .large {
+            height * 0.9
+        } else if detent == mediumDetent {
+            height * 0.5
+        } else {
+            collapsedHeight
+        }
+        session.controller.setVisibleFraction(1 - covered / height, animated: !reduceMotion)
+    }
+}
+
+private extension View {
+    func pillStyle() -> some View {
+        font(.footnote.weight(.medium))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(.regularMaterial, in: Capsule())
+            .foregroundStyle(TrailTheme.ink)
+    }
+}
