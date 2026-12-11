@@ -38,6 +38,8 @@ final class CourseSession: Identifiable {
     @ObservationIgnored var flyPath: FlyPath?
     @ObservationIgnored var playTask: Task<Void, Never>?
     @ObservationIgnored var followReduceMotion = false
+    /// Set while the table view is open: the fly-along plays on the AR model instead.
+    @ObservationIgnored weak var flightTarget: (any CourseFlying)?
     private var terrainTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
     let settings: AppSettings

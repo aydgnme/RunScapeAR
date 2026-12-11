@@ -83,6 +83,17 @@ public struct FlyPath: Sendable, Equatable {
     }
 }
 
+/// Anything that can play a fly-along: the 3D course view (camera follows) and the tabletop AR
+/// model (only the runner marker moves; the person's phone is the camera).
+@MainActor
+public protocol CourseFlying: AnyObject {
+    func fly(_ path: FlyPath, from fraction: Double, duration: TimeInterval, follow: Bool)
+    @discardableResult func stopFlying() -> Double?
+    var flightFraction: Double? { get }
+}
+
+extension CourseSceneController: CourseFlying {}
+
 public extension CourseSceneController {
     /// Flies the camera along `path` from `fraction` to the end over `duration` seconds, moving the
     /// marker with it. `follow` false (Reduce Motion) moves only the marker. Stop with `stopFlying()`.

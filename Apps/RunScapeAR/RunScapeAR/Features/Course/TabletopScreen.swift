@@ -23,9 +23,19 @@ struct TabletopScreen: View {
                 topBar
                 Spacer()
                 if controller?.isPlaced == true {
+                    playControls
                     infoCard
                 }
-                if let controller {
+                if session.isPlaying, let distance = session.scrubDistance {
+                    Text(session.flightReadout(at: distance))
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .contentTransition(.numericText())
+                        .foregroundStyle(TrailTheme.ink)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .accessibilityIdentifier("table-flight-readout")
+                } else if let controller {
                     hint(for: controller.state)
                 }
             }
@@ -35,6 +45,7 @@ struct TabletopScreen: View {
         .onAppear {
             // Only one 3D view renders at a time: the course view waits behind the camera.
             session.controller.isPaused = true
+            session.pause()
             if controller == nil, let scene = session.controller.currentScene {
                 // Same labels as the 3D view: callouts above the route, numbers on the contours.
                 controller = TabletopController(
@@ -43,9 +54,12 @@ struct TabletopScreen: View {
                     callouts: session.controller.currentCallouts,
                     contourFormat: session.controller.contourFormat
                 )
+                session.flightTarget = controller
             }
         }
         .onDisappear {
+            session.pause()
+            session.flightTarget = nil
             session.controller.isPaused = false
         }
     }
@@ -64,6 +78,36 @@ struct TabletopScreen: View {
                 }
             }
         }
+    }
+
+    /// The runner walks the route on the table: the whole course, or the climb picked in 3D.
+    private var playControls: some View {
+        HStack(spacing: 8) {
+            Button { session.togglePlay(reduceMotion: false) } label: {
+                Label(
+                    session.isPlaying ? "Pause" : session.playTitle,
+                    systemImage: session.isPlaying ? "pause.fill" : "play.fill"
+                )
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
+                .background(.regularMaterial, in: Capsule())
+            }
+            .accessibilityIdentifier("table-fly")
+            if session.isPlaying {
+                Button { session.cycleSpeed() } label: {
+                    Text("\(Int(session.playSpeed))×")
+                        .font(.subheadline.weight(.bold).monospacedDigit())
+                        .frame(width: 44, height: 44)
+                        .background(.regularMaterial, in: Circle())
+                }
+                .accessibilityLabel("Speed \(Int(session.playSpeed)) times")
+                .accessibilityIdentifier("table-fly-speed")
+            }
+            Spacer()
+        }
+        .foregroundStyle(TrailTheme.ink)
+        .frame(maxWidth: 420)
     }
 
     /// The course at a glance next to the model; tap for the details (DESIGN.md: data when needed).

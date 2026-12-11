@@ -6,6 +6,11 @@ import Platform
 extension CourseSession {
     static let speeds: [Double] = [1, 2, 4]
 
+    /// Where the flight plays: the AR model while the table view is open, else the 3D view.
+    var flyer: any CourseFlying {
+        flightTarget ?? controller
+    }
+
     /// What the play button plays: the selected section, or the whole course.
     var playRange: ClosedRange<Double> {
         selection.map { $0.startDistance ... $0.endDistance } ?? 0 ... course.distance
@@ -37,14 +42,14 @@ extension CourseSession {
             playFraction = 0
         }
         cancelScrubFade()
-        controller.fly(path, from: playFraction, duration: baseFlightDuration / playSpeed, follow: !reduceMotion)
+        flyer.fly(path, from: playFraction, duration: baseFlightDuration / playSpeed, follow: !reduceMotion)
         isPlaying = true
         followReduceMotion = reduceMotion
         playTask?.cancel()
         playTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard let self, isPlaying, let fraction = controller.flightFraction else { return }
+                guard let self, isPlaying, let fraction = flyer.flightFraction else { return }
                 playFraction = fraction
                 scrubDistance = path.distance(at: fraction)
                 if fraction >= 1 {
@@ -58,7 +63,7 @@ extension CourseSession {
     func pause() {
         guard isPlaying else { return }
         playTask?.cancel()
-        if let reached = controller.stopFlying() {
+        if let reached = flyer.stopFlying() {
             playFraction = reached
         }
         isPlaying = false
@@ -85,6 +90,8 @@ extension CourseSession {
 
     /// The route moved (terrain arrived) or the range changed: rebuild the path, keep the place.
     func invalidateFlight() {
+        // The AR model is a copy taken when the table view opened: its route doesn't move.
+        guard flightTarget == nil else { return }
         let wasPlaying = isPlaying
         pause()
         flyPath = nil
@@ -100,7 +107,7 @@ extension CourseSession {
     }
 
     private func finishFlight() {
-        controller.stopFlying()
+        flyer.stopFlying()
         isPlaying = false
         playFraction = 1
         endScrub()

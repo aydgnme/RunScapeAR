@@ -57,6 +57,9 @@
         @ObservationIgnored private var pinchStart: Float = 1
         @ObservationIgnored private var dragOffset: SIMD3<Float>?
         @ObservationIgnored private let placedFeedback = UIImpactFeedbackGenerator(style: .medium)
+        /// The runner during a fly-along: a dot on the route with a short pole so it reads at table scale.
+        @ObservationIgnored let markerNode = SCNNode()
+        @ObservationIgnored private var flight: Flight?
 
         nonisolated static let anchorName = "runscape.course"
 
@@ -78,6 +81,59 @@
             ring.materials = [material]
             reticle.geometry = ring
             reticle.isHidden = true
+            Self.buildMarker(markerNode)
+            model.addChildNode(markerNode)
+        }
+
+        private static func buildMarker(_ node: SCNNode) {
+            let forest = UIColor(red: 0x24 / 255, green: 0x3E / 255, blue: 0x32 / 255, alpha: 1)
+            let dot = SCNSphere(radius: 0.012)
+            dot.segmentCount = 16
+            let dotMaterial = SCNMaterial()
+            dotMaterial.lightingModel = .constant
+            dotMaterial.diffuse.contents = forest
+            dot.materials = [dotMaterial]
+            node.geometry = dot
+            let pole = SCNCylinder(radius: 0.0025, height: 0.05)
+            let poleMaterial = SCNMaterial()
+            poleMaterial.lightingModel = .constant
+            poleMaterial.diffuse.contents = UIColor(red: 0xB8 / 255, green: 0x4C / 255, blue: 0x2B / 255, alpha: 1)
+            pole.materials = [poleMaterial]
+            let poleNode = SCNNode(geometry: pole)
+            poleNode.simdPosition = SIMD3(0, 0.025, 0)
+            node.addChildNode(poleNode)
+            node.isHidden = true
+        }
+
+        // MARK: Fly-along
+
+        /// Moves the runner marker along `path`; `follow` is ignored because the phone is the camera.
+        public func fly(_ path: FlyPath, from fraction: Double, duration: TimeInterval, follow _: Bool) {
+            stopFlying()
+            let start = min(max(fraction, 0), 1)
+            let remaining = max(duration * (1 - start), 0.01)
+            flight = Flight(path: path, startFraction: start, duration: remaining, began: CACurrentMediaTime())
+            markerNode.simdPosition = path.pose(at: start).marker
+            markerNode.isHidden = false
+            markerNode.runAction(
+                CourseSceneController.flyAction(path, from: start, duration: remaining, part: .marker),
+                forKey: "fly"
+            )
+        }
+
+        /// Stops where it is and leaves the marker there; returns the fraction reached.
+        @discardableResult
+        public func stopFlying() -> Double? {
+            guard let flight else { return nil }
+            let reached = flight.fraction(now: CACurrentMediaTime())
+            markerNode.removeAction(forKey: "fly")
+            markerNode.simdPosition = flight.path.pose(at: reached).marker
+            self.flight = nil
+            return reached
+        }
+
+        public var flightFraction: Double? {
+            flight?.fraction(now: CACurrentMediaTime())
         }
 
         // MARK: View lifecycle
@@ -268,6 +324,8 @@
             SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
         }
     }
+
+    extension TabletopController: CourseFlying {}
 
     extension TabletopController: ARSCNViewDelegate, ARSessionDelegate, UIGestureRecognizerDelegate {
         public nonisolated func renderer(_ renderer: any SCNSceneRenderer, nodeFor anchor: ARAnchor) -> SCNNode? {
