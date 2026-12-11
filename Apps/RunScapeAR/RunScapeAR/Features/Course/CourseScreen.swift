@@ -13,6 +13,7 @@ struct CourseScreen: View {
     @ScaledMetric(relativeTo: .body) private var collapsedHeight: CGFloat = 172
     @State private var detent: PresentationDetent = .height(172)
     @State private var showsPanel = true
+    @State private var showsTable = false
 
     private var mediumDetent: PresentationDetent {
         .fraction(0.5)
@@ -45,6 +46,10 @@ struct CourseScreen: View {
                 }
                 .padding(.leading, isLandscape ? proxy.size.width * 0.4 : 0)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: notice)
+                tableButton
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, panelHeight(total: proxy.size.height) + 12)
             }
             .onChange(of: detent) { updateVisibleArea(height: proxy.size.height) }
             .onChange(of: isLandscape) { updateVisibleArea(height: proxy.size.height) }
@@ -55,6 +60,7 @@ struct CourseScreen: View {
         }
         .sheet(isPresented: Binding(get: { showsPanel && !isLandscape }, set: { _ in })) {
             CoursePanel(session: session, onSelect: select, onDownloadTerrain: onDownloadTerrain)
+                .modifier(tableCover)
                 .presentationDetents([.height(collapsedHeight), mediumDetent, .large], selection: $detent)
                 .presentationBackgroundInteraction(.enabled(upThrough: mediumDetent))
                 .presentationContentInteraction(.scrolls)
@@ -99,8 +105,44 @@ struct CourseScreen: View {
         }
     }
 
+    /// "View on table" (D13): labelled, above the panel's edge; hidden when the panel is expanded,
+    /// on iPhones without AR, and until the course has a model to place.
+    @ViewBuilder
+    private var tableButton: some View {
+        if TabletopController.isSupported, detent != .large || isLandscape,
+           session.controller.currentScene != nil
+        {
+            Button { showsTable = true } label: {
+                Label("View on table", systemImage: "arkit")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.regularMaterial, in: Capsule())
+            }
+            .foregroundStyle(TrailTheme.ink)
+            .accessibilityHint("Places the course on a table with the camera")
+            .accessibilityIdentifier("view-on-table")
+        }
+    }
+
+    /// Presented from the panel itself: a sheet can't be covered by its presenter's cover.
+    private var tableCover: TableCover {
+        TableCover(isPresented: $showsTable, session: session)
+    }
+
+    private func panelHeight(total: CGFloat) -> CGFloat {
+        if isLandscape {
+            0
+        } else if detent == mediumDetent {
+            total * 0.5
+        } else {
+            collapsedHeight
+        }
+    }
+
     private func sidePanel(width: CGFloat) -> some View {
         CoursePanel(session: session, onSelect: select, onDownloadTerrain: onDownloadTerrain)
+            .modifier(tableCover)
             .frame(width: width)
             .frame(maxHeight: .infinity)
             .background(TrailTheme.surface)
@@ -141,6 +183,17 @@ struct CourseScreen: View {
             collapsedHeight
         }
         session.controller.setVisibleFraction(1 - covered / height, animated: !reduceMotion)
+    }
+}
+
+private struct TableCover: ViewModifier {
+    @Binding var isPresented: Bool
+    let session: CourseSession
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(isPresented: $isPresented) {
+            TabletopScreen(session: session) { isPresented = false }
+        }
     }
 }
 

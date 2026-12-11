@@ -36,6 +36,31 @@ public enum SceneKitBuffers {
     }
 }
 
+public extension SceneKitBuffers {
+    /// A standalone copy of the course model (terrain or base, plus route) for another scene such
+    /// as AR. Never shares nodes with the 3D view. Centred on x/z, standing on y = 0.
+    static func model(_ prepared: PreparedCourseScene) -> SCNNode {
+        let root = SCNNode()
+        root.name = "course-model"
+        let route: MeshBuffers
+        if let terrain = prepared.terrain {
+            let surface = geometry(terrain.mesh, colors: false)
+            surface.materials = [material(texture: terrain.texture.cgImage())]
+            root.addChildNode(SCNNode(geometry: surface))
+            route = terrain.routeDraped
+        } else {
+            let base = geometry(prepared.base, colors: true)
+            base.materials = [material()]
+            root.addChildNode(SCNNode(geometry: base))
+            route = prepared.routeFlat
+        }
+        let line = geometry(route, colors: true)
+        line.materials = [material()]
+        root.addChildNode(SCNNode(geometry: line))
+        return root
+    }
+}
+
 public extension TerrainTexture {
     /// RGBA8 image, row 0 = north. Matches the terrain mesh's texture coordinates in SceneKit.
     func cgImage() -> CGImage? {
@@ -94,6 +119,17 @@ public final class CourseSceneController {
 
     public var hasTerrain: Bool {
         terrainNode != nil
+    }
+
+    /// What the view shows now (flat or with terrain), so AR can build the same model.
+    public var currentScene: PreparedCourseScene? {
+        prepared
+    }
+
+    /// Stops actions while another 3D view (AR) is on screen, so only one renders.
+    public var isPaused: Bool {
+        get { scene.isPaused }
+        set { scene.isPaused = newValue }
     }
 
     public init() {

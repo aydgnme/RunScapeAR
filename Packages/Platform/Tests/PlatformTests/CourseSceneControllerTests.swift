@@ -28,6 +28,36 @@ struct CourseSceneControllerTests {
         return (flat, builder.withTerrain(course, field: field, tileKeys: []))
     }
 
+    @Test func tabletopModelIsAStandaloneCopyStandingOnTheTable() async throws {
+        let (flat, terrain) = try await stages(course())
+        let controller = CourseSceneController()
+        controller.show(flat)
+        controller.applyTerrain(terrain, animated: false)
+        let scene = try #require(controller.currentScene)
+        let model = SceneKitBuffers.model(scene)
+        #expect(model.childNodes.count == 2, "terrain + route: two draw calls")
+        #expect(model.childNodes.allSatisfy { node in
+            controller.scene.rootNode.childNodes(passingTest: { candidate, _ in candidate === node }).isEmpty
+        }, "AR never borrows the 3D view's nodes")
+        let (minimum, maximum) = model.boundingBox
+        #expect(abs(minimum.y) < 0.02, "stands on y = 0")
+        #expect(abs((minimum.x + maximum.x) / 2) < 0.05 && abs((minimum.z + maximum.z) / 2) < 0.05, "centred")
+        #expect(max(maximum.x - minimum.x, maximum.z - minimum.z) <= 1.05, "longest side ≈ model size")
+    }
+
+    @Test func flatModelUsesTheBaseUntilTerrainArrives() async throws {
+        let (flat, _) = try await stages(course())
+        #expect(SceneKitBuffers.model(flat).childNodes.count == 2)
+    }
+
+    @Test func pausingStopsTheScene() {
+        let controller = CourseSceneController()
+        controller.isPaused = true
+        #expect(controller.scene.isPaused)
+        controller.isPaused = false
+        #expect(!controller.scene.isPaused)
+    }
+
     private func routeVertices(_ controller: CourseSceneController) -> Int {
         controller.routeNode.geometry?.sources(for: .vertex).first?.vectorCount ?? 0
     }
