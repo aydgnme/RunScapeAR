@@ -26,6 +26,8 @@ final class CourseSession: Identifiable {
     /// The profile thinned to at most ~400 points for drawing; analysis keeps full resolution.
     let chartPoints: [ProfilePoint]
     private(set) var terrainStatus: TerrainStatus = .loading
+    /// Offline terrain for the panel's status row; nil when terrain is off.
+    var shelf: TerrainShelf?
     private(set) var selection: CourseSection?
     private(set) var scrubDistance: Double?
     private var terrainTask: Task<Void, Never>?
@@ -50,7 +52,14 @@ final class CourseSession: Identifiable {
     }
 
     /// Shows the course at once (flat stage), then streams the terrain in (D7, D9).
-    func start(terrain: TerrainService?, firstOpen: Bool, reduceMotion: Bool, preview: Bool = false) {
+    /// `onTerrain` receives the tiles the view loaded, so the app can keep them for offline use.
+    func start(
+        terrain: TerrainService?,
+        firstOpen: Bool,
+        reduceMotion: Bool,
+        preview: Bool = false,
+        onTerrain: ((Set<TileKey>) -> Void)? = nil
+    ) {
         guard let flat = CourseSceneBuilder().flat(course) else {
             terrainStatus = .unavailable("This course has no position data")
             return
@@ -76,6 +85,7 @@ final class CourseSession: Identifiable {
                 guard let self else { return }
                 controller.applyTerrain(staged, animated: !reduceMotion)
                 terrainStatus = .ready
+                onTerrain?(keys)
                 if firstOpen, !preview, let hardest {
                     try await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.6))
                     controller.flash(hardest)
@@ -83,7 +93,10 @@ final class CourseSession: Identifiable {
             } catch is CancellationError {
                 return
             } catch {
-                self?.terrainStatus = .unavailable("Terrain not downloaded · climbs ready")
+                let offline = self?.shelf.map { !$0.network.isOnline } ?? false
+                self?.terrainStatus = .unavailable(
+                    offline ? "Terrain unavailable offline · climbs ready" : "Terrain couldn't load · climbs ready"
+                )
             }
         }
     }

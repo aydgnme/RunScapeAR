@@ -285,12 +285,16 @@ public final class CourseSceneController {
         }
     }
 
+    static let minimumFrameHalfSize: Float = 0.1
+
     private func frameSelection(duration: TimeInterval) {
         guard let selection, let prepared, let line else { return }
         let bounds = prepared.bounds(of: selection, on: line)
         let fraction = Float(visibleFraction)
-        // Fit the section in the uncovered height and in the full width.
-        let halfSize = bounds.extent() * 0.75
+        // Fit the section in the uncovered height and in the full width. Short sections keep some
+        // surrounding terrain (the model's longest side is 1 unit) so the camera never ends up
+        // inside the route tube.
+        let halfSize = max(bounds.extent() * 0.75, Self.minimumFrameHalfSize)
         let distance = max(halfSize / (verticalHalfTangent * fraction), halfSize / horizontalHalfTangent)
         var direction = -cameraNode.simdWorldFront
         direction.y = max(direction.y, 0.55)

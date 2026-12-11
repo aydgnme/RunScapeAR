@@ -10,6 +10,7 @@ struct CoursePanel: View {
 
     let session: CourseSession
     let onSelect: (CourseSection?) -> Void
+    var onDownloadTerrain: () -> Void = {}
     @State private var tab: Tab = .key
     @State private var showsMethod = false
 
@@ -30,6 +31,13 @@ struct CoursePanel: View {
                     Text(CourseFormat.source(course.elevationStatus))
                         .font(.footnote)
                         .foregroundStyle(TrailTheme.secondary)
+                }
+                if let shelf = session.shelf {
+                    TerrainStatusRow(
+                        state: shelf.state(for: course.id),
+                        isOnline: shelf.network.isOnline,
+                        onDownload: onDownloadTerrain
+                    )
                 }
                 sections
             }
@@ -296,5 +304,58 @@ struct ClimbMethodSheet: View {
     private func maximumRule(_ rules: AnalysisThresholds) -> String {
         "\"max\" is the steepest average over \(CourseFormat.elevation(rules.sustainedGradientWindow)), "
             + "not a single point."
+    }
+}
+
+/// One line in the panel saying whether this course works offline, with the download action (E8).
+struct TerrainStatusRow: View {
+    let state: TerrainShelf.State
+    let isOnline: Bool
+    let onDownload: () -> Void
+
+    var body: some View {
+        Group {
+            switch state {
+            case .checking:
+                EmptyView()
+            case .offline:
+                Label("Terrain available offline", systemImage: "checkmark.circle")
+                    .foregroundStyle(TrailTheme.secondary)
+            case let .downloading(fraction):
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Downloading terrain · \(fraction.formatted(.percent.precision(.fractionLength(0))))")
+                        .foregroundStyle(TrailTheme.secondary)
+                    ProgressView(value: fraction)
+                }
+            case let .notDownloaded(bytes):
+                downloadButton(title: Self.downloadTitle(bytes), icon: "arrow.down.circle")
+            case .failed:
+                downloadButton(title: "Download stopped · Try again", icon: "exclamationmark.arrow.circlepath")
+            }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityIdentifier("terrain-status")
+    }
+
+    static func downloadTitle(_ bytes: Int?) -> String {
+        guard let bytes, bytes > 0 else { return "Download terrain for offline use" }
+        return "Download terrain for offline use · \(bytes.formatted(.byteCount(style: .file)))"
+    }
+
+    private func downloadButton(title: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button(action: onDownload) {
+                Label(title, systemImage: icon).frame(minHeight: 44, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .fontWeight(.semibold)
+            .disabled(!isOnline)
+            if !isOnline {
+                Text("Connect to the internet to download.")
+                    .font(.footnote)
+                    .foregroundStyle(TrailTheme.secondary)
+            }
+        }
     }
 }

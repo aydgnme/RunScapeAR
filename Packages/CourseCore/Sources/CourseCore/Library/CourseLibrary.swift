@@ -11,8 +11,8 @@ public struct CourseEntry: Codable, Sendable, Equatable, Identifiable {
     public var lastOpenedAt: Date?
     public let distance: Double
     /// Nil while elevation is pending or unavailable: shown as "—", never invented.
-    public let gain: Double?
-    public let loss: Double?
+    public var gain: Double?
+    public var loss: Double?
     public let isSample: Bool
 
     var fileName: String {
@@ -110,6 +110,12 @@ public actor CourseLibrary {
         guard let entry = index.first(where: { $0.id == id }) else { throw CourseLibraryError.notFound }
         let data = try Data(contentsOf: directory.appending(path: entry.fileName))
         let course = try await analyzer.analyze(importer.importCourse(data: data, fallbackName: entry.name))
+        // Elevation that was pending at import (no data in the file, offline) may be known now.
+        if entry.gain == nil, let profile = course.profile, let position = index.firstIndex(where: { $0.id == id }) {
+            index[position].gain = profile.gain
+            index[position].loss = profile.loss
+            try? saveIndex()
+        }
         remember(course)
         return course
     }

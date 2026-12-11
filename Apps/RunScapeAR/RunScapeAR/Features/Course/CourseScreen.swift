@@ -5,6 +5,7 @@ import SwiftUI
 struct CourseScreen: View {
     let session: CourseSession
     let notice: String?
+    var onDownloadTerrain: () -> Void = {}
     let onBack: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -53,7 +54,7 @@ struct CourseScreen: View {
             }
         }
         .sheet(isPresented: Binding(get: { showsPanel && !isLandscape }, set: { _ in })) {
-            CoursePanel(session: session, onSelect: select)
+            CoursePanel(session: session, onSelect: select, onDownloadTerrain: onDownloadTerrain)
                 .presentationDetents([.height(collapsedHeight), mediumDetent, .large], selection: $detent)
                 .presentationBackgroundInteraction(.enabled(upThrough: mediumDetent))
                 .presentationContentInteraction(.scrolls)
@@ -99,7 +100,7 @@ struct CourseScreen: View {
     }
 
     private func sidePanel(width: CGFloat) -> some View {
-        CoursePanel(session: session, onSelect: select)
+        CoursePanel(session: session, onSelect: select, onDownloadTerrain: onDownloadTerrain)
             .frame(width: width)
             .frame(maxHeight: .infinity)
             .background(TrailTheme.surface)

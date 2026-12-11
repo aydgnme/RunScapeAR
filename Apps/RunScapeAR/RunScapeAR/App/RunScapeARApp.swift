@@ -30,8 +30,13 @@ struct RootView: View {
                 LibraryView(model: model)
             case .course:
                 if let session = model.session {
-                    CourseScreen(session: session, notice: model.notice) { model.showLibrary() }
-                        .id(session.id)
+                    CourseScreen(
+                        session: session,
+                        notice: model.notice,
+                        onDownloadTerrain: { model.downloadTerrain() },
+                        onBack: { model.showLibrary() }
+                    )
+                    .id(session.id)
                 }
             }
         }

@@ -7,6 +7,7 @@ struct LibraryView: View {
     let model: AppModel
     @State private var showsImporter = false
     @State private var showsMethod = false
+    @State private var showsStorage = false
     @State private var pendingDelete: CourseEntry?
 
     var body: some View {
@@ -28,6 +29,14 @@ struct LibraryView: View {
                 ToolbarItem(placement: .secondaryAction) {
                     Button { showsMethod = true } label: { Label("How climbs are found", systemImage: "info.circle") }
                 }
+                if model.shelf != nil {
+                    ToolbarItem(placement: .secondaryAction) {
+                        Button { showsStorage = true } label: {
+                            Label("Offline terrain storage", systemImage: "internaldrive")
+                        }
+                        .accessibilityIdentifier("storage")
+                    }
+                }
             }
             .overlay {
                 if model.isImporting {
@@ -43,6 +52,7 @@ struct LibraryView: View {
             }
         }
         .sheet(isPresented: $showsMethod) { ClimbMethodSheet() }
+        .sheet(isPresented: $showsStorage) { StorageSheet(model: model) }
         .confirmationDialog(
             "Delete \u{201C}\(pendingDelete?.name ?? "")\u{201D}?",
             isPresented: Binding(get: { pendingDelete != nil }, set: {
@@ -68,7 +78,7 @@ struct LibraryView: View {
                 Button {
                     Task { await model.open(entry.id) }
                 } label: {
-                    LibraryRow(entry: entry)
+                    LibraryRow(entry: entry, terrain: model.shelf?.state(for: entry.id))
                 }
                 .swipeActions {
                     Button("Delete", role: .destructive) { pendingDelete = entry }
@@ -89,20 +99,117 @@ struct LibraryView: View {
 
 private struct LibraryRow: View {
     let entry: CourseEntry
+    let terrain: TerrainShelf.State?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(entry.name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(TrailTheme.ink)
-            Text("\(CourseFormat.distance(entry.distance)) · \(CourseFormat.gain(entry.gain))")
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(TrailTheme.secondary)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(TrailTheme.ink)
+                Text("\(CourseFormat.distance(entry.distance)) · \(CourseFormat.gain(entry.gain))")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(TrailTheme.secondary)
+            }
+            Spacer(minLength: 0)
+            terrainIcon
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("course-row")
+    }
+
+    @ViewBuilder
+    private var terrainIcon: some View {
+        switch terrain {
+        case .offline:
+            Image(systemName: "checkmark.circle")
+                .foregroundStyle(TrailTheme.secondary)
+                .accessibilityLabel("Available offline")
+        case .downloading:
+            ProgressView().controlSize(.small)
+                .accessibilityLabel("Downloading terrain")
+        case .notDownloaded:
+            Image(systemName: "arrow.down.circle")
+                .foregroundStyle(TrailTheme.secondary)
+                .accessibilityLabel("Terrain not downloaded")
+        case .failed:
+            Image(systemName: "exclamationmark.circle")
+                .foregroundStyle(TrailTheme.secondary)
+                .accessibilityLabel("Terrain download stopped")
+        case .checking, nil:
+            EmptyView()
+        }
+    }
+}
+
+/// What offline terrain uses on this iPhone, with per-course removal (E8, D16).
+private struct StorageSheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [TerrainShelf.StorageItem] = []
+    @State private var temporary = 0
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    if items.isEmpty, loaded {
+                        Text("No courses have terrain saved yet.")
+                            .foregroundStyle(TrailTheme.secondary)
+                    }
+                    ForEach(items) { item in
+                        HStack {
+                            Text(item.name).lineLimit(2)
+                            Spacer()
+                            Text(item.bytes.formatted(.byteCount(style: .file)))
+                                .monospacedDigit()
+                                .foregroundStyle(TrailTheme.secondary)
+                        }
+                        .swipeActions {
+                            Button("Remove", role: .destructive) {
+                                Task {
+                                    await model.removeTerrain(item.id)
+                                    await reload()
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Saved for offline · \(items.reduce(0) { $0 + $1.bytes }.formatted(.byteCount(style: .file)))")
+                } footer: {
+                    Text("Terrain for a course stays on this iPhone until you remove it here or delete the course. "
+                        + "Courses that share an area share their terrain.")
+                }
+                Section {
+                    Button("Clear temporary terrain · \(temporary.formatted(.byteCount(style: .file)))") {
+                        Task {
+                            await model.shelf?.clearTemporary()
+                            await reload()
+                        }
+                    }
+                    .disabled(temporary == 0)
+                } footer: {
+                    Text("Terrain you looked at but didn't keep. iOS may also clear it when space runs low.")
+                }
+            }
+            .navigationTitle("Offline terrain")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+            .task { await reload() }
+        }
+    }
+
+    private func reload() async {
+        guard let shelf = model.shelf else { return }
+        let storage = await shelf.storage(for: model.entries)
+        items = storage.items
+        temporary = storage.temporary
+        loaded = true
     }
 }
 

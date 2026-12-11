@@ -84,4 +84,22 @@ final class MVPFlowTests: XCTestCase {
         row.tap()
         XCTAssertTrue(app.buttons["hardest-climb"].waitForExistence(timeout: 10))
     }
+
+    /// Needs the internet (public elevation tiles). Opening a course online keeps its terrain (E8).
+    func testOpeningACourseOnlineKeepsItsTerrainOffline() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing", "--open-sample"]
+        app.launch()
+        let status = app.descendants(matching: .any)["terrain-status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 15))
+        let offline = NSPredicate(format: "label CONTAINS %@", "available offline")
+        let kept = expectation(for: offline, evaluatedWith: status)
+        if XCTWaiter.wait(for: [kept], timeout: 45) != .completed {
+            throw XCTSkip("Terrain didn't load (no internet?): \(status.label)")
+        }
+        app.buttons["back-to-library"].tap()
+        let row = app.descendants(matching: .any)["course-row"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Available offline"), row.label)
+    }
 }

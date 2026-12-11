@@ -108,13 +108,40 @@ public struct TerrainService: Sendable {
         case incompleteTiles
     }
 
-    public func field(for course: Course) async throws -> (field: TerrainHeightField, keys: Set<TileKey>) {
-        guard let extent = TerrainExtent(coordinates: course.samples.map(\.coordinate)) else {
-            throw ServiceError.noExtent
+    /// Rough size of one elevation tile, for "Download terrain · N MB" before downloading.
+    public static let estimatedTileBytes = 90 * 1024
+
+    /// The tiles a course's terrain needs (the same plan the 3D view uses).
+    public func plan(for course: Course) -> HeightFieldPlan? {
+        guard let extent = TerrainExtent(coordinates: course.samples.map(\.coordinate)) else { return nil }
+        return planner.plan(extent, maximumZoom: loader.providers.map(\.maximumZoom).max() ?? 15)
+    }
+
+    /// Estimated bytes still to download for a course (tiles already on disk cost nothing).
+    public func estimatedDownloadBytes(for course: Course) async -> Int {
+        guard let plan = plan(for: course) else { return 0 }
+        var missing = 0
+        for tile in plan.tiles {
+            var onDisk = false
+            for provider in loader.providers where await loader.store.contains(TileKey(
+                provider: provider,
+                tile: tile
+            )) {
+                onDisk = true
+            }
+            if !onDisk {
+                missing += 1
+            }
         }
-        let maximumZoom = loader.providers.map(\.maximumZoom).max() ?? 15
-        let plan = planner.plan(extent, maximumZoom: maximumZoom)
-        let loaded = try await loader.load(plan.tiles)
+        return missing * Self.estimatedTileBytes
+    }
+
+    public func field(
+        for course: Course,
+        progress: (@Sendable (_ loaded: Int, _ total: Int) -> Void)? = nil
+    ) async throws -> (field: TerrainHeightField, keys: Set<TileKey>) {
+        guard let plan = plan(for: course) else { throw ServiceError.noExtent }
+        let loaded = try await loader.load(plan.tiles, progress: progress)
         try Task.checkCancellation()
         guard let field = TerrainHeightField.build(plan, grids: loaded.grids) else {
             throw ServiceError.incompleteTiles

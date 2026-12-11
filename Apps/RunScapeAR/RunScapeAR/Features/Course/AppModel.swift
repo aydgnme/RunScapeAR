@@ -47,11 +47,19 @@ final class AppModel {
 
     private let library: CourseLibrary
     let terrain: TerrainService?
+    /// Offline terrain per course; nil when terrain is off (UI tests run with `--offline`).
+    let shelf: TerrainShelf?
     private var noticeTask: Task<Void, Never>?
+    /// Courses already re-analysed after terrain arrived, so a still-pending one doesn't loop.
+    private var reanalysed: Set<String> = []
 
     init(library: CourseLibrary, terrain: TerrainService?) {
         self.library = library
         self.terrain = terrain
+        shelf = terrain.map { TerrainShelf(terrain: OfflineTerrain(service: $0)) }
+        shelf?.onDownloaded = { [weak self] id in
+            Task { await self?.downloaded(id) }
+        }
     }
 
     /// Production wiring. `--ui-testing` uses a fresh library so tests start empty.
@@ -61,12 +69,20 @@ final class AppModel {
             ? FileManager.default.temporaryDirectory.appending(path: "ui-tests-\(UUID().uuidString)")
             : (try? CourseLibrary.standardDirectory())
             ?? FileManager.default.temporaryDirectory.appending(path: "Courses")
+        let offline = arguments.contains("--offline")
+        // UI tests get their own tile store so they never reuse (or fill) the real one.
+        let tiles = testing
+            ? TileStore.Directories(
+                cache: directory.appending(path: "tiles-cache"),
+                retained: directory.appending(path: "tiles-offline")
+            )
+            : try? TileStore.Directories.standard()
+        // One tile store for the 3D view, offline terrain and the elevation fallback (D6).
+        let loader = offline ? nil : tiles.flatMap { try? TileStore(directories: $0) }.map { TerrainLoader(store: $0) }
+        let analyzer = CourseAnalyzer(elevationProvider: loader.map { TerrainElevationProvider(loader: $0) })
         // A library that can't create its folder is unrecoverable; tests cover the happy path.
-        let library = try! CourseLibrary(directory: directory) // swiftlint:disable:this force_try
-        let terrain = (try? TileStore(directories: .standard())).map {
-            TerrainService(loader: TerrainLoader(store: $0))
-        }
-        return AppModel(library: library, terrain: arguments.contains("--offline") ? nil : terrain)
+        let library = try! CourseLibrary(directory: directory, analyzer: analyzer) // swiftlint:disable:this force_try
+        return AppModel(library: library, terrain: loader.map { TerrainService(loader: $0) })
     }
 
     func start() async {
@@ -78,6 +94,8 @@ final class AppModel {
         } else {
             screen = .library
         }
+        // After the first screen is up, so background work never delays it.
+        await refreshTerrain()
     }
 
     func open(_ id: String) async {
@@ -134,13 +152,45 @@ final class AppModel {
         if session?.id == id {
             showLibrary()
         }
+        await shelf?.forget(id)
         try? await library.delete(id)
         entries = await library.entries()
+    }
+
+    // MARK: Offline terrain (E8)
+
+    func downloadTerrain() {
+        guard let course = session?.course else { return }
+        shelf?.download(course)
+    }
+
+    func removeTerrain(_ id: String) async {
+        await shelf?.remove(id)
+        if let session, session.id == id {
+            await shelf?.estimate(session.course)
+        }
+    }
+
+    private func refreshTerrain() async {
+        guard let shelf else { return }
+        let ids = entries.map(\.id)
+        await shelf.refresh(ids)
+        shelf.prefetch(ids) { [library] id in try? await library.course(id: id) }
+    }
+
+    /// Terrain arrived for a course whose file had no elevation: analyse it again (D6 pending).
+    private func downloaded(_ id: String) async {
+        entries = await library.entries()
+        guard let session, session.id == id, session.course.elevationStatus == .pending,
+              reanalysed.insert(id).inserted
+        else { return }
+        await open(id)
     }
 
     private func importData(_ data: Data, fallbackName: String, isSample: Bool) async throws {
         let (outcome, course) = try await library.importFile(data: data, fallbackName: fallbackName, isSample: isSample)
         entries = await library.entries()
+        await refreshTerrain()
         if case .duplicate = outcome {
             post("Already in your library")
         } else if course.candidateCount > 1 {
@@ -153,7 +203,15 @@ final class AppModel {
         self.session?.close()
         self.session = session
         screen = .course
-        session.start(terrain: terrain, firstOpen: firstOpen, reduceMotion: reduceMotion)
+        session.shelf = shelf
+        let course = session.course
+        session.start(terrain: terrain, firstOpen: firstOpen, reduceMotion: reduceMotion) { [weak self] keys in
+            self?.shelf?.keep(keys, for: course)
+            if course.elevationStatus == .pending {
+                Task { await self?.downloaded(course.id) }
+            }
+        }
+        Task { await shelf?.estimate(course) }
     }
 
     private func post(_ message: String) {

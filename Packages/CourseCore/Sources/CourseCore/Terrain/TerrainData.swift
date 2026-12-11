@@ -95,6 +95,27 @@ public actor TileStore {
         return isAvailableOffline(courseID: courseID)
     }
 
+    /// True when the tile is on disk (retained or cached), so loading it needs no network.
+    public func contains(_ key: TileKey) -> Bool {
+        fileManager.fileExists(atPath: retainedURL(key).path) || fileManager.fileExists(atPath: cacheURL(key).path)
+    }
+
+    /// Bytes of retained tiles this course uses (shared tiles count for every course using them).
+    public func retainedByteCount(courseID: String) -> Int {
+        (manifest.courses[courseID] ?? []).reduce(0) { total, key in
+            let attributes = try? fileManager.attributesOfItem(atPath: retainedURL(key).path)
+            return total + ((attributes?[.size] as? Int) ?? 0)
+        }
+    }
+
+    /// Empties the purgeable cache; retained (offline) tiles are untouched.
+    public func clearCache() {
+        let files = (try? fileManager.contentsOfDirectory(at: directories.cache, includingPropertiesForKeys: nil)) ?? []
+        for file in files {
+            try? fileManager.removeItem(at: file)
+        }
+    }
+
     public func isAvailableOffline(courseID: String) -> Bool {
         guard let keys = manifest.courses[courseID], !keys.isEmpty else { return false }
         return keys.allSatisfy { fileManager.fileExists(atPath: retainedURL($0).path) }
@@ -226,11 +247,16 @@ public struct TerrainLoader: Sendable {
         self.maximumConcurrentRequests = max(1, maximumConcurrentRequests)
     }
 
-    public func load(_ tiles: [TileCoordinate]) async throws -> LoadedTiles {
+    /// Loads every tile; `progress` receives (loaded, total) after each one.
+    public func load(
+        _ tiles: [TileCoordinate],
+        progress: (@Sendable (_ loaded: Int, _ total: Int) -> Void)? = nil
+    ) async throws -> LoadedTiles {
         var grids: [TileCoordinate: TerrainHeightGrid] = [:]
         var keys: Set<TileKey> = []
+        let unique = Set(tiles).sorted()
         try await withThrowingTaskGroup(of: LoadedTile.self) { group in
-            var pending = Set(tiles).sorted()[...]
+            var pending = unique[...]
             func startNext() {
                 guard let tile = pending.popFirst() else { return }
                 group.addTask { try await loadOne(tile) }
@@ -241,6 +267,7 @@ public struct TerrainLoader: Sendable {
             while let loaded = try await group.next() {
                 grids[loaded.tile] = loaded.grid
                 keys.insert(loaded.key)
+                progress?(grids.count, unique.count)
                 startNext()
             }
         }
