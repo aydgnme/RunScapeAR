@@ -61,8 +61,16 @@ public final class CourseSceneController {
     let modelRoot = SCNNode()
     let baseNode = SCNNode()
     let routeNode = SCNNode()
+    let highlightNode = SCNNode()
+    let markerNode = SCNNode()
     private(set) var terrainNode: SCNNode?
     private var prepared: PreparedCourseScene?
+    private var line: RenderLine?
+    private var selection: CourseSection?
+    /// The view showing this scene, so programmatic framing can move SceneKit's orbit pivot too.
+    weak var view: SCNView?
+    /// Fraction of the view's height not covered by the panel (D15: frame above the panel).
+    public private(set) var visibleFraction: CGFloat = 1
 
     public var hasTerrain: Bool {
         terrainNode != nil
@@ -72,6 +80,15 @@ public final class CourseSceneController {
         scene.rootNode.addChildNode(modelRoot)
         modelRoot.addChildNode(baseNode)
         modelRoot.addChildNode(routeNode)
+        modelRoot.addChildNode(highlightNode)
+        let marker = SCNSphere(radius: 0.009)
+        marker.segmentCount = 16
+        let markerMaterial = SceneKitBuffers.material()
+        markerMaterial.diffuse.contents = CGColor(red: 0x24 / 255, green: 0x3E / 255, blue: 0x32 / 255, alpha: 1)
+        marker.materials = [markerMaterial]
+        markerNode.geometry = marker
+        markerNode.isHidden = true
+        modelRoot.addChildNode(markerNode)
         cameraNode.camera = SCNCamera()
         cameraNode.camera?.zNear = 0.001
         cameraNode.camera?.zFar = 100
@@ -84,12 +101,16 @@ public final class CourseSceneController {
         modelRoot.childNodes(passingTest: { node, _ in node.geometry != nil && !node.isHidden }).count
     }
 
-    /// Instant stage: neutral base + route on it.
-    public func show(_ flat: PreparedCourseScene) {
+    /// Instant stage: neutral base + route on it. `line` is the course's render line, used to
+    /// place highlights and the scrub marker on the drawn route.
+    public func show(_ flat: PreparedCourseScene, line: RenderLine? = nil) {
         cancelTransitions()
         terrainNode?.removeFromParentNode() // a new course starts without the previous terrain
         terrainNode = nil
         prepared = flat
+        self.line = line
+        select(nil, animated: false)
+        setMarker(atDistance: nil)
         let base = SceneKitBuffers.geometry(flat.base, colors: true)
         base.materials = [SceneKitBuffers.material()]
         baseNode.geometry = base
@@ -147,17 +168,106 @@ public final class CourseSceneController {
         }
     }
 
-    /// Oblique default view framing the whole model (D5 reset camera).
-    public func resetCamera() {
+    /// Oblique default view framing the whole model (D5 reset camera). Clears the selection (D15).
+    public func resetCamera(animated: Bool = false) {
+        select(nil, animated: false)
         let size = prepared?.frame.modelSize ?? 1
-        cameraNode.simdPosition = SIMD3(0, 0.75 * size, 1.05 * size)
-        cameraNode.look(at: SCNVector3(0, 0.05 * size, 0))
+        let target = SIMD3<Float>(0, 0.05 * size, 0)
+        move(to: target + SIMD3(0, 0.75 * size, 1.05 * size), lookingAt: target, duration: animated ? 0.6 : 0)
+    }
+
+    /// One-time entrance (D8): from high above the whole course down to the default view.
+    public func flyIn(duration: TimeInterval = 2) {
+        let size = prepared?.frame.modelSize ?? 1
+        let target = SIMD3<Float>(0, 0.05 * size, 0)
+        move(to: target + SIMD3(0, 2.2 * size, 0.25 * size), lookingAt: target, duration: 0)
+        move(to: target + SIMD3(0, 0.75 * size, 1.05 * size), lookingAt: target, duration: duration)
+    }
+
+    /// The panel covers the bottom of the view; framing keeps the selection above it (D15).
+    public func setVisibleFraction(_ fraction: CGFloat, animated: Bool) {
+        let clamped = min(max(fraction, 0.2), 1)
+        guard abs(clamped - visibleFraction) > 0.01 else { return }
+        visibleFraction = clamped
+        if selection != nil {
+            frameSelection(duration: animated ? 0.6 : 0)
+        }
+    }
+
+    /// Highlights a climb or descent and frames the camera on it; nil clears the highlight.
+    public func select(_ section: CourseSection?, animated: Bool) {
+        selection = section
+        refreshOverlays()
+        if section != nil {
+            frameSelection(duration: animated ? 0.6 : 0)
+        }
+    }
+
+    /// The profile scrub marker; nil hides it.
+    public func setMarker(atDistance distance: Double?) {
+        guard let distance, let prepared, let line else {
+            markerNode.isHidden = true
+            return
+        }
+        markerNode.simdPosition = prepared.routePoint(on: line, atDistance: distance)
+        markerNode.isHidden = false
+    }
+
+    /// A single brightening of the highlight (D8: draws the eye to the hardest climb once).
+    public func pulseHighlight() {
+        guard !highlightNode.isHidden else { return }
+        highlightNode.runAction(.sequence([
+            .fadeOpacity(to: 0.2, duration: 0.35), .fadeOpacity(to: 1, duration: 0.35)
+        ]), forKey: "pulse")
+    }
+
+    private func refreshOverlays() {
+        if let selection, let prepared, let line {
+            let geometry = SceneKitBuffers.geometry(prepared.highlight(selection, on: line), colors: true)
+            let material = SceneKitBuffers.material()
+            material.transparencyMode = .aOne
+            material.blendMode = .alpha
+            material.writesToDepthBuffer = false
+            geometry.materials = [material]
+            highlightNode.geometry = geometry
+            highlightNode.isHidden = false
+        } else {
+            highlightNode.geometry = nil
+            highlightNode.isHidden = true
+        }
+    }
+
+    private func frameSelection(duration: TimeInterval) {
+        guard let selection, let prepared, let line, let camera = cameraNode.camera else { return }
+        let bounds = prepared.bounds(of: selection, on: line)
+        let halfAngle = Float(camera.fieldOfView * .pi / 180 / 2)
+        let fraction = Float(visibleFraction)
+        let distance = bounds.extent() * 0.75 / tan(halfAngle) / fraction
+        var direction = -cameraNode.simdWorldFront
+        direction.y = max(direction.y, 0.55)
+        direction = simd_normalize(direction)
+        let position = bounds.centre + direction * distance
+        // Aim below the centre so the section sits in the middle of the area above the panel.
+        let up = simd_normalize(simd_cross(simd_cross(-direction, SIMD3(0, 1, 0)), -direction))
+        let shift = tan(halfAngle) * distance * (1 - fraction)
+        move(to: position - up * shift, lookingAt: bounds.centre - up * shift, duration: duration)
+    }
+
+    private func move(to position: SIMD3<Float>, lookingAt target: SIMD3<Float>, duration: TimeInterval) {
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = duration
+        SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        cameraNode.simdPosition = position
+        cameraNode.simdLook(at: target)
+        SCNTransaction.commit()
+        view?.defaultCameraController.target = SCNVector3(target.x, target.y, target.z)
     }
 
     private func finishTerrain(_ terrain: PreparedTerrain) {
         terrainNode?.opacity = 1
         baseNode.isHidden = true
         setRoute(terrain.routeDraped)
+        refreshOverlays() // highlight and marker follow the new surface
     }
 
     private func setRoute(_ mesh: MeshBuffers) {
@@ -188,9 +298,13 @@ public final class CourseSceneController {
 
         public func makeUIView(context: Context) -> SCNView {
             let view = SCNView()
+            controller.view = view
             view.scene = controller.scene
             view.pointOfView = controller.cameraNode
             view.allowsCameraControl = true
+            view.defaultCameraController.interactionMode = .orbitTurntable
+            view.defaultCameraController.maximumVerticalAngle = 85
+            view.defaultCameraController.minimumVerticalAngle = 5
             view.antialiasingMode = .multisampling4X
             view.backgroundColor = UIColor(red: 0xF5 / 255, green: 0xF3 / 255, blue: 0xEC / 255, alpha: 1)
             view.isAccessibilityElement = true

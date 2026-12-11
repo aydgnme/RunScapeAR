@@ -112,3 +112,16 @@ struct LineSimplifier {
         return (offset * offset).sum().squareRoot()
     }
 }
+
+public extension RenderLine {
+    /// The part of the drawn line between two course distances, with interpolated end points.
+    /// Used for climb highlights, so a highlight always lies exactly on the drawn route.
+    func slice(from start: Double, to end: Double) -> RenderLine {
+        let low = min(start, end)
+        let high = max(start, end)
+        var result = [Vertex(coordinate: coordinate(atDistance: low), distance: low)]
+        result += vertices.filter { $0.distance > low && $0.distance < high }
+        result.append(Vertex(coordinate: coordinate(atDistance: high), distance: high))
+        return RenderLine(vertices: result)
+    }
+}

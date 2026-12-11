@@ -1,5 +1,6 @@
 @testable import CourseCore
 import Foundation
+import simd
 import Testing
 
 struct CourseSceneTests {
@@ -69,5 +70,39 @@ struct CourseSceneTests {
         await #expect(throws: TerrainLoadError.self) {
             _ = try await service.field(for: course)
         }
+    }
+}
+
+struct SectionGeometryTests {
+    private func course() async throws -> Course {
+        let elevations = Fixture.flat(1000, count: 20) + Fixture.ramp(from: 1000, gradient: 10, count: 60)
+            + Fixture.flat(1118, count: 20)
+        return try await CourseAnalyzer().analyze(Fixture.imported(elevations: elevations))
+    }
+
+    @Test func sliceKeepsExactEndsOnTheDrawnLine() async throws {
+        let line = try await course().renderLine
+        let slice = line.slice(from: 500, to: 900)
+        #expect(slice.vertices.first?.distance == 500)
+        #expect(slice.vertices.last?.distance == 900)
+        #expect(slice.vertices.first?.coordinate == line.coordinate(atDistance: 500))
+        #expect(slice.vertices.map(\.distance) == slice.vertices.map(\.distance).sorted())
+    }
+
+    @Test func highlightAndBoundsCoverTheClimb() async throws {
+        let course = try await course()
+        let climb = try #require(course.climbs.first)
+        let scene = try #require(CourseSceneBuilder().flat(course))
+        let sleeve = scene.highlight(climb, on: course.renderLine)
+        #expect(sleeve.vertexCount > 0)
+        #expect(Set(sleeve.colors) == [PreparedCourseScene.highlightColor])
+        let bounds = scene.bounds(of: climb, on: course.renderLine)
+        let start = scene.routePoint(on: course.renderLine, atDistance: climb.startDistance)
+        let end = scene.routePoint(on: course.renderLine, atDistance: climb.endDistance)
+        for point in [start, end] {
+            #expect(all(point .>= bounds.minimum - 1e-5))
+            #expect(all(point .<= bounds.maximum + 1e-5))
+        }
+        #expect(bounds.extent() >= 0.05)
     }
 }

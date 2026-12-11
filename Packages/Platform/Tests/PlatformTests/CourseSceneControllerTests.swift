@@ -86,4 +86,42 @@ struct CourseSceneControllerTests {
         #expect(end.positions == terrain.routeDraped.positions)
         #expect(start.indices == terrain.routeDraped.indices)
     }
+
+    @Test func selectingAClimbHighlightsAndFramesIt() async throws {
+        let course = try await course()
+        let (flat, _) = try stages(course)
+        let climb = try #require(course.climbs.first)
+        let controller = CourseSceneController()
+        controller.show(flat, line: course.renderLine)
+        let before = controller.cameraNode.simdPosition
+        controller.select(climb, animated: false)
+        #expect(!controller.highlightNode.isHidden)
+        #expect(controller.cameraNode.simdPosition != before)
+        controller.resetCamera()
+        #expect(controller.highlightNode.isHidden)
+    }
+
+    @Test func markerSitsOnTheRouteAndHides() async throws {
+        let course = try await course()
+        let (flat, _) = try stages(course)
+        let controller = CourseSceneController()
+        controller.show(flat, line: course.renderLine)
+        controller.setMarker(atDistance: 1000)
+        #expect(!controller.markerNode.isHidden)
+        #expect(controller.markerNode.simdPosition == flat.routePoint(on: course.renderLine, atDistance: 1000))
+        controller.setMarker(atDistance: nil)
+        #expect(controller.markerNode.isHidden)
+    }
+
+    @Test func selectionSurvivesTheTerrainArriving() async throws {
+        let course = try await course()
+        let (flat, staged) = try stages(course)
+        let climb = try #require(course.climbs.first)
+        let controller = CourseSceneController()
+        controller.show(flat, line: course.renderLine)
+        controller.select(climb, animated: false)
+        controller.applyTerrain(staged, animated: false)
+        #expect(!controller.highlightNode.isHidden)
+        #expect(controller.drawableNodeCount == 3) // terrain + route + highlight
+    }
 }
