@@ -2,7 +2,7 @@
 
 Date: 2026-11-13  
 Status: Planning only; M0 has not started.  
-Companion to the [approved product design](/Users/aydgn/.gstack/projects/aydgnme-RunScapeAR/aydgn-claude-office-hours-593f9e-design-20261113-170442.md), verified at that path. The design sets product direction. The explicit user-approved engineering decisions below amend its technical choices and milestone plan where they differ. Engineering D1–D11 are distinct from the design's product D1–D13.
+Companion to the [approved product design](Planning/RunScapeAR-Approved-Design-2026-11-13.md). The design sets product direction. The explicit user-approved engineering decisions below amend its technical choices and milestone plan where they differ. Engineering D1–D11 are distinct from the design's product D1–D13.
 
 ## Approved product direction and review scope
 

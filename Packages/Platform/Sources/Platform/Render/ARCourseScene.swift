@@ -57,6 +57,13 @@
         @ObservationIgnored private var pinchStart: Float = 1
         @ObservationIgnored private var dragOffset: SIMD3<Float>?
         @ObservationIgnored private let placedFeedback = UIImpactFeedbackGenerator(style: .medium)
+        /// The runner during a fly-along: a dot on the route with a short pole so it reads at table scale.
+        @ObservationIgnored let markerNode = SCNNode()
+        @ObservationIgnored private var flight: Flight?
+        /// The course card standing on the table beside the model (an image the app renders).
+        @ObservationIgnored let cardNode = SCNNode()
+        /// Called when the person taps the card in the room.
+        @ObservationIgnored public var onCardTap: (() -> Void)?
 
         nonisolated static let anchorName = "runscape.course"
 
@@ -78,6 +85,66 @@
             ring.materials = [material]
             reticle.geometry = ring
             reticle.isHidden = true
+            Self.buildMarker(markerNode)
+            model.addChildNode(markerNode)
+            cardNode.isHidden = true
+            cardNode.name = "course-card"
+            // Turns to face the person as they walk around, but stays upright like a sign.
+            let facing = SCNBillboardConstraint()
+            facing.freeAxes = .Y
+            cardNode.constraints = [facing]
+            model.addChildNode(cardNode)
+        }
+
+        private static func buildMarker(_ node: SCNNode) {
+            let forest = UIColor(red: 0x24 / 255, green: 0x3E / 255, blue: 0x32 / 255, alpha: 1)
+            let dot = SCNSphere(radius: 0.012)
+            dot.segmentCount = 16
+            let dotMaterial = SCNMaterial()
+            dotMaterial.lightingModel = .constant
+            dotMaterial.diffuse.contents = forest
+            dot.materials = [dotMaterial]
+            node.geometry = dot
+            let pole = SCNCylinder(radius: 0.0025, height: 0.05)
+            let poleMaterial = SCNMaterial()
+            poleMaterial.lightingModel = .constant
+            poleMaterial.diffuse.contents = UIColor(red: 0xB8 / 255, green: 0x4C / 255, blue: 0x2B / 255, alpha: 1)
+            pole.materials = [poleMaterial]
+            let poleNode = SCNNode(geometry: pole)
+            poleNode.simdPosition = SIMD3(0, 0.025, 0)
+            node.addChildNode(poleNode)
+            node.isHidden = true
+        }
+
+        // MARK: Fly-along
+
+        /// Moves the runner marker along `path`; `follow` is ignored because the phone is the camera.
+        public func fly(_ path: FlyPath, from fraction: Double, duration: TimeInterval, follow _: Bool) {
+            stopFlying()
+            let start = min(max(fraction, 0), 1)
+            let remaining = max(duration * (1 - start), 0.01)
+            flight = Flight(path: path, startFraction: start, duration: remaining, began: CACurrentMediaTime())
+            markerNode.simdPosition = path.pose(at: start).marker
+            markerNode.isHidden = false
+            markerNode.runAction(
+                CourseSceneController.flyAction(path, from: start, duration: remaining, part: .marker),
+                forKey: "fly"
+            )
+        }
+
+        /// Stops where it is and leaves the marker there; returns the fraction reached.
+        @discardableResult
+        public func stopFlying() -> Double? {
+            guard let flight else { return nil }
+            let reached = flight.fraction(now: CACurrentMediaTime())
+            markerNode.removeAction(forKey: "fly")
+            markerNode.simdPosition = flight.path.pose(at: reached).marker
+            self.flight = nil
+            return reached
+        }
+
+        public var flightFraction: Double? {
+            flight?.fraction(now: CACurrentMediaTime())
         }
 
         // MARK: View lifecycle
@@ -227,7 +294,18 @@
         }
 
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let view, anchor == nil, case .normal = tracking else { return }
+            guard let view else { return }
+            if anchor != nil {
+                let hits = view.hitTest(
+                    gesture.location(in: view),
+                    options: [.searchMode: SCNHitTestSearchMode.all.rawValue]
+                )
+                if !cardNode.isHidden, hits.contains(where: { $0.node === cardNode }) {
+                    onCardTap?()
+                }
+                return
+            }
+            guard case .normal = tracking else { return }
             if let hit = surfaceHit(at: gesture.location(in: view)) ?? surfaceUnderCentre {
                 place(at: hit)
             }
@@ -268,6 +346,62 @@
             SIMD3(transform.columns.3.x, transform.columns.3.y, transform.columns.3.z)
         }
     }
+
+    public extension TabletopController {
+        // MARK: Terrain imagery
+
+        /// Swaps the terrain's look (satellite or topographic) without rebuilding the model: same
+        /// DEM, same mesh, only the texture differs. Returns false when the model has no terrain.
+        @discardableResult
+        func setTerrainTexture(from scene: PreparedCourseScene, contourFormat: ((Double) -> String)?) -> Bool {
+            guard let terrain = scene.terrain,
+                  let node = model.childNode(withName: SceneKitBuffers.terrainNodeName, recursively: false)
+            else { return false }
+            let image = contourFormat.flatMap { SceneLabels.labelledTexture(terrain.texture, format: $0) }
+                ?? terrain.texture.cgImage()
+            node.geometry?.materials = [SceneKitBuffers.material(texture: image)]
+            return true
+        }
+
+        // MARK: Course card
+
+        /// Shows `image` as a card standing on the table to the right of the model, half the
+        /// model's width; nil hides it. Pinch, twist and drag carry it along with the model.
+        func setCard(_ image: CGImage?) {
+            guard let image, image.width > 0 else {
+                cardNode.isHidden = true
+                return
+            }
+            let (low, high) = model.boundingBox
+            let span = max(high.x - low.x, high.z - low.z, 0.01)
+            let width = CGFloat(span) * 0.5
+            let height = width * CGFloat(image.height) / CGFloat(image.width)
+            let plane = (cardNode.geometry as? SCNPlane) ?? Self.cardPlane()
+            plane.width = width
+            plane.height = height
+            plane.firstMaterial?.diffuse.contents = image
+            cardNode.geometry = plane
+            // Bottom edge just above the table, left edge a little clear of the model.
+            cardNode.simdPosition = SIMD3(
+                high.x + Float(width) / 2 + span * 0.05,
+                low.y + Float(height) / 2 + span * 0.02,
+                (low.z + high.z) / 2
+            )
+            cardNode.isHidden = false
+        }
+
+        private static func cardPlane() -> SCNPlane {
+            let plane = SCNPlane(width: 1, height: 1)
+            let material = SCNMaterial()
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.blendMode = .alpha
+            plane.materials = [material]
+            return plane
+        }
+    }
+
+    extension TabletopController: CourseFlying {}
 
     extension TabletopController: ARSCNViewDelegate, ARSessionDelegate, UIGestureRecognizerDelegate {
         public nonisolated func renderer(_ renderer: any SCNSceneRenderer, nodeFor anchor: ARAnchor) -> SCNNode? {

@@ -87,6 +87,40 @@ struct CourseSceneControllerTests {
         #expect(long.height == short.height)
     }
 
+    @Test func flyPathFollowsTheRouteFromBehindAndAbove() async throws {
+        let course = try await course()
+        let (_, terrain) = try stages(course)
+        let path = try #require(FlyPath(scene: terrain, line: course.renderLine, from: 200, to: 2000, samples: 120))
+        let first = path.pose(at: 0)
+        let last = path.pose(at: 1)
+        #expect(first.marker == terrain.routePoint(on: course.renderLine, atDistance: 200))
+        #expect(last.marker == terrain.routePoint(on: course.renderLine, atDistance: 2000))
+        #expect(first.camera.y > first.marker.y, "camera above the runner")
+        // The test course runs north (−z): the camera trails behind, at larger z.
+        #expect(path.pose(at: 0.5).camera.z > path.pose(at: 0.5).marker.z)
+        #expect(path.distance(at: 0.5) == 1100)
+        #expect(FlyPath(scene: terrain, line: course.renderLine, from: 500, to: 500) == nil)
+    }
+
+    @Test func flyingMovesTheMarkerAndStopsWhereItIs() async throws {
+        let course = try await course()
+        let (flat, _) = try stages(course)
+        let controller = CourseSceneController()
+        controller.show(flat, line: course.renderLine)
+        let path = try #require(FlyPath(scene: flat, line: course.renderLine, from: 0, to: course.distance))
+        controller.fly(path, from: 0.25, duration: 60, follow: true)
+        #expect(!controller.markerNode.isHidden)
+        #expect(controller.markerNode.action(forKey: "fly") != nil)
+        #expect(controller.cameraNode.action(forKey: "fly") != nil)
+        let reached = try #require(controller.stopFlying())
+        #expect(reached >= 0.25 && reached < 0.3)
+        #expect(controller.flightFraction == nil)
+        #expect(controller.cameraNode.action(forKey: "fly") == nil)
+        controller.fly(path, duration: 60, follow: false)
+        #expect(controller.cameraNode.action(forKey: "fly") == nil, "Reduce Motion: the camera stays put")
+        controller.stopFlying()
+    }
+
     @Test func pausingStopsTheScene() {
         let controller = CourseSceneController()
         controller.isPaused = true

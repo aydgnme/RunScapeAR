@@ -39,6 +39,8 @@ public enum SceneKitBuffers {
 public extension SceneKitBuffers {
     /// A standalone copy of the course model (terrain or base, plus route) for another scene such
     /// as AR. Never shares nodes with the 3D view. Centred on x/z, standing on y = 0.
+    static let terrainNodeName = "terrain"
+
     static func model(
         _ prepared: PreparedCourseScene,
         line: RenderLine? = nil,
@@ -52,7 +54,9 @@ public extension SceneKitBuffers {
             let surface = geometry(terrain.mesh, colors: false)
             let image = contourFormat.flatMap { SceneLabels.labelledTexture(terrain.texture, format: $0) }
             surface.materials = [material(texture: image ?? terrain.texture.cgImage())]
-            root.addChildNode(SCNNode(geometry: surface))
+            let surfaceNode = SCNNode(geometry: surface)
+            surfaceNode.name = terrainNodeName
+            root.addChildNode(surfaceNode)
             route = terrain.routeDraped
         } else {
             let base = geometry(prepared.base, colors: true)
@@ -105,6 +109,8 @@ public final class CourseSceneController {
     let calloutRoot = SCNNode()
     private(set) var terrainNode: SCNNode?
     private var callouts: [CalloutLabel] = []
+    /// The fly-along in progress (FlyThrough.swift).
+    var flight: Flight?
     /// Formats contour numbers on the terrain (units follow the app's setting); nil hides them.
     public var contourFormat: ((Double) -> String)?
     /// Callout height in model units (the course's longest side is 1).

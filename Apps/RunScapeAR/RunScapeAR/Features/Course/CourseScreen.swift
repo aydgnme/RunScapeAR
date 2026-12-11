@@ -30,6 +30,8 @@ struct CourseScreen: View {
                 CourseSceneView(controller: session.controller)
                     .ignoresSafeArea()
                     .accessibilityIdentifier("course-terrain")
+                    // Touching the terrain takes the camera back from the fly-along.
+                    .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in session.pause() })
                 if showsMap {
                     CourseMapView(session: session)
                         .ignoresSafeArea()
@@ -42,6 +44,13 @@ struct CourseScreen: View {
                     topBar
                     if !showsMap {
                         statusPill
+                    }
+                    if session.isPlaying, let distance = session.scrubDistance {
+                        Text(session.flightReadout(at: distance))
+                            .font(.subheadline.weight(.semibold).monospacedDigit())
+                            .contentTransition(.numericText())
+                            .pillStyle()
+                            .accessibilityIdentifier("flight-readout")
                     }
                     if let notice {
                         Text(notice)
@@ -57,6 +66,10 @@ struct CourseScreen: View {
                 tableButton
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 16)
+                    .padding(.bottom, panelHeight(total: proxy.size.height) + 12)
+                playControls
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                    .padding(.leading, isLandscape ? proxy.size.width * 0.4 + 16 : 16)
                     .padding(.bottom, panelHeight(total: proxy.size.height) + 12)
             }
             .onChange(of: detent) { updateVisibleArea(height: proxy.size.height) }
@@ -91,6 +104,7 @@ struct CourseScreen: View {
                 label: showsMap ? "3D terrain" : "Satellite map",
                 identifier: "toggle-map"
             ) {
+                session.pause()
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { showsMap.toggle() }
                 session.controller.isPaused = showsMap // one renderer at a time
             }
@@ -130,7 +144,10 @@ struct CourseScreen: View {
         if TabletopController.isSupported, !showsMap, detent != .large || isLandscape,
            session.controller.currentScene != nil
         {
-            Button { showsTable = true } label: {
+            Button {
+                session.pause()
+                showsTable = true
+            } label: {
                 Label("View on table", systemImage: "arkit")
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 14)
@@ -140,6 +157,38 @@ struct CourseScreen: View {
             .foregroundStyle(TrailTheme.ink)
             .accessibilityHint("Places the course on a table with the camera")
             .accessibilityIdentifier("view-on-table")
+        }
+    }
+
+    /// "Fly the course" / "Fly Climb 3", pause, and speed while flying. Hidden on the map and
+    /// when the panel is expanded, like the table button.
+    @ViewBuilder
+    private var playControls: some View {
+        if !showsMap, detent != .large || isLandscape, session.controller.currentScene != nil {
+            HStack(spacing: 8) {
+                Button { session.togglePlay(reduceMotion: reduceMotion) } label: {
+                    Label(
+                        session.isPlaying ? "Pause" : session.playTitle,
+                        systemImage: session.isPlaying ? "pause.fill" : "play.fill"
+                    )
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(.regularMaterial, in: Capsule())
+                }
+                .accessibilityIdentifier("fly")
+                if session.isPlaying {
+                    Button { session.cycleSpeed() } label: {
+                        Text("\(Int(session.playSpeed))×")
+                            .font(.subheadline.weight(.bold).monospacedDigit())
+                            .frame(width: 44, height: 44)
+                            .background(.regularMaterial, in: Circle())
+                    }
+                    .accessibilityLabel("Speed \(Int(session.playSpeed)) times")
+                    .accessibilityIdentifier("fly-speed")
+                }
+            }
+            .foregroundStyle(TrailTheme.ink)
         }
     }
 

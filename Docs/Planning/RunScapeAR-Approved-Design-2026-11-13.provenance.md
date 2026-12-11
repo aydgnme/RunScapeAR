@@ -1,6 +1,6 @@
 # Approved design provenance
 
-- Original: `/Users/aydgn/.gstack/projects/aydgnme-RunScapeAR/aydgn-claude-office-hours-593f9e-design-20261113-170442.md`
+- Original: the planning session's local design file (outside this repository)
 - Original status: `APPROVED` in the source document.
 - Copied: 2026-11-13, during M0 prototype preservation.
 - Snapshot copy: `Docs/Planning/RunScapeAR-Approved-Design-2026-11-13.md`

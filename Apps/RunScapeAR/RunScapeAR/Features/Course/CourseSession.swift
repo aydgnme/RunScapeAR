@@ -29,7 +29,17 @@ final class CourseSession: Identifiable {
     /// Offline terrain for the panel's status row; nil when terrain is off.
     var shelf: TerrainShelf?
     private(set) var selection: CourseSection?
-    private(set) var scrubDistance: Double?
+    /// Set by scrubbing and by the fly-along (CourseSession+Fly.swift).
+    var scrubDistance: Double?
+    // Fly-along state (CourseSession+Fly.swift).
+    var isPlaying = false
+    var playSpeed: Double = 1
+    var playFraction: Double = 0
+    @ObservationIgnored var flyPath: FlyPath?
+    @ObservationIgnored var playTask: Task<Void, Never>?
+    @ObservationIgnored var followReduceMotion = false
+    /// Set while the table view is open: the fly-along plays on the AR model instead.
+    @ObservationIgnored weak var flightTarget: (any CourseFlying)?
     private var terrainTask: Task<Void, Never>?
     private var fadeTask: Task<Void, Never>?
     let settings: AppSettings
@@ -39,6 +49,10 @@ final class CourseSession: Identifiable {
     private var terrainService: TerrainService?
     private var onTerrain: ((Set<TileKey>) -> Void)?
     private var appliedSatellite = false
+    /// Bumps each time a terrain stage lands (first load or a satellite switch); the AR view
+    /// watches it to pick up the new texture.
+    private(set) var terrainRevision = 0
+    private(set) var isLoadingTerrain = false
     private var appliedLabels = true
 
     init(course: Course, settings: AppSettings = AppSettings()) {
@@ -131,7 +145,9 @@ final class CourseSession: Identifiable {
         let satellite = settings.showsSatelliteOnTerrain && !preview
         appliedSatellite = satellite
         let onTerrain = onTerrain
+        isLoadingTerrain = true
         terrainTask = Task { [weak self] in
+            defer { self?.isLoadingTerrain = false }
             do {
                 let (field, keys) = try await terrain.field(for: course)
                 var imagery: ImageryRaster?
@@ -149,7 +165,9 @@ final class CourseSession: Identifiable {
                 try Task.checkCancellation()
                 guard let self else { return }
                 controller.applyTerrain(staged, animated: !reduceMotion)
+                invalidateFlight() // the route now sits on the terrain
                 terrainStatus = .ready
+                terrainRevision += 1
                 onTerrain?(keys.union(imageryKeys))
                 if flashHardest, let hardest {
                     try await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.6))
@@ -171,6 +189,7 @@ final class CourseSession: Identifiable {
     }
 
     func close() {
+        stopFlight()
         terrainTask?.cancel()
         fadeTask?.cancel()
         controller.cancelTransitions()
@@ -180,6 +199,9 @@ final class CourseSession: Identifiable {
     // MARK: - Selection and scrub (D15)
 
     func select(_ section: CourseSection?, reduceMotion: Bool) {
+        if section != selection {
+            stopFlight() // the play button now means the new selection
+        }
         selection = section
         controller.select(section, animated: !reduceMotion)
     }
@@ -192,15 +214,21 @@ final class CourseSession: Identifiable {
     }
 
     func resetCamera(reduceMotion: Bool) {
+        stopFlight()
         selection = nil
         controller.resetCamera(animated: !reduceMotion)
     }
 
     func scrub(to distance: Double) {
+        pause() // a finger on the profile takes over from the fly-along
         fadeTask?.cancel()
         let clamped = min(max(distance, 0), course.distance)
         scrubDistance = clamped
         controller.setMarker(atDistance: clamped)
+    }
+
+    func cancelScrubFade() {
+        fadeTask?.cancel()
     }
 
     /// Release: the marker holds for 2 s, then fades (D15).
