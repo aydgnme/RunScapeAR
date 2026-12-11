@@ -1,8 +1,6 @@
 included:
   - Apps
   - Packages
-  - Tests
-  - Package.swift
 
 excluded:
   - "**/.build"

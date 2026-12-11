@@ -64,16 +64,13 @@ jobs:
           swift test \
             --package-path Packages/Platform
 
-      - name: Test library state transitions
-        run: swift test
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Test OAuth broker
-        run: npm test --prefix Backend/oauth-broker
+      - name: Test Strava token function
+        run: npm test --prefix Backend/strava-token
 
       - name: Test MVP screens
         run: ./Scripts/test-ui.sh
