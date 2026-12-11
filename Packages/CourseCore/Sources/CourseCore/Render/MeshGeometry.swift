@@ -181,15 +181,21 @@ public enum GradientBand: Int, Sendable, CaseIterable {
     case climb
     case steepClimb
 
-    /// Percent thresholds: ≥ 10 steep, ≥ 4 climb/descent (matching the climb minimum), else flat.
+    /// Symmetric percent thresholds: |g| ≥ 10 steep, |g| ≥ 4 climb/descent (the climb minimum), else flat.
     public static func band(forGradient gradient: Double) -> GradientBand {
-        switch gradient {
-        case 10...: .steepClimb
-        case 4 ..< 10: .climb
-        case -4 ..< 4: .flat
-        case -10 ..< -4: .descent
-        default: .steepDescent
+        if gradient >= 10 {
+            return .steepClimb
         }
+        if gradient >= 4 {
+            return .climb
+        }
+        if gradient > -4 {
+            return .flat
+        }
+        if gradient > -10 {
+            return .descent
+        }
+        return .steepDescent
     }
 
     public var color: SIMD4<Float> {
@@ -225,7 +231,8 @@ public struct RouteRibbonBuilder: Sendable {
     }
 
     public func build(line: RenderLine, profile: ElevationProfile?, frame: CourseFrame, surface: any HeightLookup)
-        -> MeshBuffers {
+        -> MeshBuffers
+    {
         let centres = line.vertices.map { vertex -> SIMD3<Float> in
             let unit = WebMercator.unit(vertex.coordinate)
             let flat = frame.horizontal(unit)

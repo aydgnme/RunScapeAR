@@ -25,24 +25,24 @@ public struct TerrainTextureRenderer: Sendable {
 
     /// 50 m contours, 100 m once the relief exceeds 1,000 m; none when the relief is under 50 m.
     public static func contourInterval(relief: Double) -> Double? {
-        if relief < 50 { return nil }
+        if relief < 50 {
+            return nil
+        }
         return relief > 1000 ? 100 : 50
     }
 
     public func render(_ field: TerrainHeightField) -> TerrainTexture {
         let (width, height) = dimensions(field.extent)
-        let elevations = sample(field, width: width, height: height)
+        let raster = Raster(values: sample(field, width: width, height: height), width: width, height: height)
         let interval = Self.contourInterval(relief: field.maximum - field.minimum)
         let metresPerPixel = field.extent.widthMetres / Double(width)
         var rgba = [UInt8](repeating: 255, count: width * height * 4)
         for row in 0 ..< height {
             for column in 0 ..< width {
                 let index = row * width + column
-                let shade = hillshade(elevations, width: width, height: height, column: column, row: row,
-                                      spacing: metresPerPixel)
+                let shade = hillshade(raster, column: column, row: row, spacing: metresPerPixel)
                 var colour = Self.shadow + (Self.light - Self.shadow) * shade
-                if let interval, isContour(elevations, width: width, height: height, column: column, row: row,
-                                           interval: interval) {
+                if let interval, isContour(raster, column: column, row: row, interval: interval) {
                     colour = Self.contour
                 }
                 rgba[index * 4] = UInt8(colour.x.rounded())
@@ -73,14 +73,22 @@ public struct TerrainTextureRenderer: Sendable {
         return values
     }
 
-    /// Lambertian shade (0…1) with light from azimuth 315°, altitude 45°.
-    private func hillshade(_ values: [Double], width: Int, height: Int, column: Int, row: Int, spacing: Double)
-        -> Double {
-        func value(_ col: Int, _ row: Int) -> Double {
-            values[min(max(row, 0), height - 1) * width + min(max(col, 0), width - 1)]
+    /// Elevations sampled at texture pixel centres, row 0 = north.
+    private struct Raster {
+        let values: [Double]
+        let width: Int
+        let height: Int
+
+        /// Clamped to the edges.
+        func value(_ column: Int, _ row: Int) -> Double {
+            values[min(max(row, 0), height - 1) * width + min(max(column, 0), width - 1)]
         }
-        let dzdx = (value(column + 1, row) - value(column - 1, row)) / (2 * spacing)
-        let dzdy = (value(column, row + 1) - value(column, row - 1)) / (2 * spacing) // +y = south
+    }
+
+    /// Lambertian shade (0…1) with light from azimuth 315°, altitude 45°.
+    private func hillshade(_ raster: Raster, column: Int, row: Int, spacing: Double) -> Double {
+        let dzdx = (raster.value(column + 1, row) - raster.value(column - 1, row)) / (2 * spacing)
+        let dzdy = (raster.value(column, row + 1) - raster.value(column, row - 1)) / (2 * spacing) // +y = south
         // Surface normal with x east, y north, z up.
         let normal = SIMD3(-dzdx, dzdy, 1) / (dzdx * dzdx + dzdy * dzdy + 1).squareRoot()
         let altitude = Double.pi / 4
@@ -91,13 +99,13 @@ public struct TerrainTextureRenderer: Sendable {
     }
 
     /// A pixel is on a contour when a contour level lies between it and its east or south neighbour.
-    private func isContour(_ values: [Double], width: Int, height: Int, column: Int, row: Int, interval: Double)
-        -> Bool {
-        let here = (values[row * width + column] / interval).rounded(.down)
-        if column + 1 < width, (values[row * width + column + 1] / interval).rounded(.down) != here {
+    private func isContour(_ raster: Raster, column: Int, row: Int, interval: Double) -> Bool {
+        let level = { (value: Double) in (value / interval).rounded(.down) }
+        let here = level(raster.value(column, row))
+        if column + 1 < raster.width, level(raster.value(column + 1, row)) != here {
             return true
         }
-        if row + 1 < height, (values[(row + 1) * width + column] / interval).rounded(.down) != here {
+        if row + 1 < raster.height, level(raster.value(column, row + 1)) != here {
             return true
         }
         return false

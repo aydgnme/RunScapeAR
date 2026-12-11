@@ -108,7 +108,8 @@ public struct TerrainHeightField: Sendable, Equatable {
 
     /// Samples every grid node from decoded tiles. Nil if any needed tile is missing.
     public static func build(_ plan: HeightFieldPlan, grids: [TileCoordinate: TerrainHeightGrid])
-        -> TerrainHeightField? {
+        -> TerrainHeightField?
+    {
         var elevations: [Double] = []
         elevations.reserveCapacity(plan.columns * plan.rows)
         for row in 0 ..< plan.rows {

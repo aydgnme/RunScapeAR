@@ -18,7 +18,12 @@ public actor TileStore {
 
         /// `Caches/Terrain` (purgeable by iOS) and `Application Support/Terrain` (kept, not backed up).
         public static func standard(fileManager: FileManager = .default) throws -> Directories {
-            let caches = try fileManager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let caches = try fileManager.url(
+                for: .cachesDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
             let support = try fileManager.url(
                 for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
             )
@@ -131,12 +136,20 @@ public actor TileStore {
         try JSONEncoder().encode(manifest).write(to: manifestURL, options: .atomic)
     }
 
-    private func cacheFiles() -> [(url: URL, size: Int, modified: Date)] {
+    private struct CachedFile {
+        let url: URL
+        let size: Int
+        let modified: Date
+    }
+
+    private func cacheFiles() -> [CachedFile] {
         let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
         let urls = (try? fileManager.contentsOfDirectory(at: directories.cache, includingPropertiesForKeys: keys)) ?? []
         return urls.compactMap { url in
             guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
-            return (url, values.fileSize ?? 0, values.contentModificationDate ?? .distantPast)
+            return CachedFile(
+                url: url, size: values.fileSize ?? 0, modified: values.contentModificationDate ?? .distantPast
+            )
         }
     }
 
@@ -151,7 +164,8 @@ public actor TileStore {
     }
 
     private func byteCount(in directory: URL, excluding name: String?) -> Int {
-        let urls = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        let urls = (try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ??
+            []
         return urls.filter { $0.lastPathComponent != name }.reduce(0) { total, url in
             total + ((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
@@ -215,7 +229,7 @@ public struct TerrainLoader: Sendable {
     public func load(_ tiles: [TileCoordinate]) async throws -> LoadedTiles {
         var grids: [TileCoordinate: TerrainHeightGrid] = [:]
         var keys: Set<TileKey> = []
-        try await withThrowingTaskGroup(of: (TileCoordinate, TerrainHeightGrid, TileKey).self) { group in
+        try await withThrowingTaskGroup(of: LoadedTile.self) { group in
             var pending = Set(tiles).sorted()[...]
             func startNext() {
                 guard let tile = pending.popFirst() else { return }
@@ -224,21 +238,27 @@ public struct TerrainLoader: Sendable {
             for _ in 0 ..< maximumConcurrentRequests {
                 startNext()
             }
-            while let (tile, grid, key) = try await group.next() {
-                grids[tile] = grid
-                keys.insert(key)
+            while let loaded = try await group.next() {
+                grids[loaded.tile] = loaded.grid
+                keys.insert(loaded.key)
                 startNext()
             }
         }
         return LoadedTiles(grids: grids, keys: keys)
     }
 
-    private func loadOne(_ tile: TileCoordinate) async throws -> (TileCoordinate, TerrainHeightGrid, TileKey) {
+    private struct LoadedTile: Sendable {
+        let tile: TileCoordinate
+        let grid: TerrainHeightGrid
+        let key: TileKey
+    }
+
+    private func loadOne(_ tile: TileCoordinate) async throws -> LoadedTile {
         let decoder = TerrariumDecoder()
         for provider in providers {
             let key = TileKey(provider: provider, tile: tile)
             if let data = await store.data(for: key), let grid = try? decoder.decode(data) {
-                return (tile, grid, key)
+                return LoadedTile(tile: tile, grid: grid, key: key)
             }
         }
         for provider in providers where tile.zoom <= provider.maximumZoom {
@@ -249,7 +269,7 @@ public struct TerrainLoader: Sendable {
                 let data = try await fetcher.data(from: url)
                 let grid = try decoder.decode(data)
                 try await store.insert(data, for: key)
-                return (tile, grid, key)
+                return LoadedTile(tile: tile, grid: grid, key: key)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

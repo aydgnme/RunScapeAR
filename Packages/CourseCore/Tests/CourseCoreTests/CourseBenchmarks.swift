@@ -29,6 +29,30 @@ struct CourseBenchmarks {
         #expect(analysed.renderLine.vertices.count <= AnalysisThresholds.standard.maximumRenderPoints)
     }
 
+    /// Full-size terrain path (65k-vertex field, 1024 px texture, mesh) from synthetic tiles.
+    @Test func terrainFieldTextureAndMesh() async throws {
+        let course = [Coordinate(latitude: 46.5, longitude: 12.1), Coordinate(latitude: 46.7, longitude: 12.4)]
+        let extent = try #require(TerrainExtent(coordinates: course))
+        let plan = HeightFieldPlanner().plan(extent, maximumZoom: 15)
+        let relief = try #require(TerrainHeightGrid(size: 2, elevations: [1200, 2400, 1800, 3000]))
+        let grids = Dictionary(uniqueKeysWithValues: plan.tiles.map { ($0, relief) })
+        let clock = ContinuousClock()
+        let result = await Task.detached(priority: .userInitiated) {
+            var field: TerrainHeightField?
+            let fieldTime = clock.measure { field = TerrainHeightField.build(plan, grids: grids) }
+            guard let field else { return "missing tiles" }
+            var vertices = 0
+            let textureTime = clock.measure { _ = TerrainTextureRenderer().render(field) }
+            let meshTime = clock.measure {
+                let frame = CourseFrame(extent: extent, elevationRange: field.minimum ... field.maximum)
+                vertices = TerrainGeometryBuilder().build(field, frame: frame).vertexCount
+            }
+            return "grid=\(plan.columns)x\(plan.rows) tiles=\(plan.tiles.count) zoom=\(plan.zoom) "
+                + "field=\(fieldTime) texture=\(textureTime) mesh=\(meshTime) vertices=\(vertices)"
+        }.value
+        print("BENCH terrain \(result)")
+    }
+
     /// Rolling mountain profile with GPS-like noise, winding slightly east and west.
     static func hillyGPX(points: Int, spacing: Double) -> Data {
         var xml = "<gpx><trk><name>Bench</name><trkseg>"
