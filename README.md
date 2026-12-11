@@ -1,446 +1,142 @@
 # RunScape AR
 
-<p align="left">
+<p align="center">
+  <img src="Apps/RunScapeAR/RunScapeAR/Resources/Assets.xcassets/AppIcon.appiconset/1024.png" width="160" alt="RunScape AR app icon">
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Swift-6-orange?logo=swift" alt="Swift 6">
   <img src="https://img.shields.io/badge/iOS-18%2B-black?logo=apple" alt="iOS 18+">
   <img src="https://img.shields.io/badge/ARKit-SceneKit-blue" alt="ARKit + SceneKit">
-  <img src="https://img.shields.io/badge/Architecture-Clean%20Architecture-green" alt="Clean Architecture">
+  <a href="https://github.com/aydgnme/RunScapeAR/actions/workflows/ci.yml"><img src="https://github.com/aydgnme/RunScapeAR/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-[![CI](https://github.com/aydgnme/RunScapeAR/actions/workflows/ci.yml/badge.svg)](https://github.com/aydgnme/RunScapeAR/actions/workflows/ci.yml)
+**Understand a trail course before you run it.** Import a GPX file, see every climb on real 3D
+terrain, fly along the route, and put the whole course on your table in augmented reality.
 
-RunScape AR is a native iOS application that transforms Strava routes into interactive 3D models and augmented reality experiences.
+RunScape AR is for trail runners preparing a hilly race or a long mountain run. It answers the
+questions a flat elevation chart doesn't: where the hard climbs are, how steep they really get,
+how the profile maps onto the landscape, and roughly how long each part will take.
 
-A route fetched from Strava is converted from geographic coordinates into local 3D geometry, normalized for tabletop visualization, rendered with RealityKit (3D preview) and SceneKit (AR), and placed on a real-world surface using ARKit with a selected horizontal surface, a measured placement area, and automatic fitting after confirmation.
+## What it does
 
-## Demo
+| | |
+|---|---|
+| **Import** | GPX from Files, the share sheet, Strava (saved routes and runs) or Apple Health workouts. No account needed for GPX. |
+| **Analyse** | Distance, D+ / D−, climbs and descents with fixed, documented thresholds, a difficulty ranking and the hardest climb up front. GPX elevation first, terrain data (DEM) when the file has none; the source is always shown. |
+| **3D terrain** | Full-screen terrain with hillshade, contour lines and elevation labels, the route coloured by gradient. Optional satellite imagery on the terrain and an Apple Maps satellite view. |
+| **Fly along** | A chase camera follows the whole course or a selected climb, with live km, elevation, gradient and estimated time. 1× / 2× / 4×, touch to pause. |
+| **Time estimates** | Three methods to choose from in Settings: effort-km (100 m D+ ≈ 1 km), Tobler's hiking function, or your own pace learned from Apple Health runs. |
+| **Tabletop AR** | Tap once to place the course on a table, then pinch, twist and drag. A course card stands beside the model, the fly-along plays on it, and satellite imagery can be switched on in place. |
+| **Offline** | GPX analysis works without a connection. Terrain (and imagery) for courses in your library is kept on the device, so a course you opened once still works at the trailhead. |
 
-### Strava Routes
+## Requirements
 
-Browse routes loaded directly from the authenticated Strava account.
+- iPhone with iOS 18 or later (performance is tuned on iPhone 12; AR needs a physical device)
+- Xcode 27 and Swift 6 to build
+- Homebrew for the code-quality tools: `brew install swiftlint swiftformat`
 
-![Strava Routes](Docs/Screenshots/routes-list.png)
+## Project layout
 
-### Interactive 3D Route
-
-Routes are converted from geographic coordinates into normalized local 3D geometry and rendered with RealityKit.
-
-![3D Route Preview](Docs/Screenshots/route-3d-preview.png)
-
-### Augmented Reality
-
-The same route geometry can be placed on a detected real-world horizontal surface using ARKit.
-
-![AR Route Placement](Docs/Screenshots/ar-route-placement.png)
-
-MVP scope and first-use flow: [Docs/MVP.md](Docs/MVP.md).
-
-## Features
-
-- Strava OAuth authentication
-- Secure Keychain token storage with automatic refresh
-- Strava route and activity integration
-- Route and activity stream decoding
-- Route elevation statistics (ascent, descent, gradient, altitude range)
-- Interactive 3D route preview with orbit and zoom
-- Augmented Reality surface measurement: select a floor or tabletop, mark three points, and fit the route inside the reviewed area
-- ARCoachingOverlayView onboarding
-- Surface detection state machine with visual indicator
-- Elevation-aware route geometry
-- Clean Architecture with Swift Package Manager modularization
-- Unit and opt-in integration tests
-- GitHub Actions CI
-- SwiftLint and SwiftFormat quality gates
-
-## Tech Stack
-
-- Swift 6
-- SwiftUI
-- ARKit
-- SceneKit (AR rendering)
-- RealityKit (3D preview)
-- Observation
-- URLSession
-- Swift Package Manager
-- Swift Testing
-- SwiftLint
-- SwiftFormat
-
-## Architecture
-
-RunScape AR follows a modular Clean Architecture approach.
-
-```mermaid
-flowchart TD
-    App[RunScapeAR App]
-
-    RoutesView[RoutesView]
-    RoutesVM[RoutesViewModel]
-    DetailVM[RouteDetailViewModel]
-
-    GetRoutes[GetRoutesUseCase]
-    GetRoute[GetRouteUseCase]
-
-    Repository[RouteRepository]
-    StravaRepo[StravaRouteRepository]
-    StravaClient[StravaClient]
-    StravaAPI[Strava API]
-
-    SceneBuilder[RouteSceneBuilder]
-    SCNBuilder[SceneKitRouteSceneBuilder]
-    Projector[TrackPointProjector]
-    Normalizer[RouteNormalizer]
-    Segments[RouteSegmentBuilder]
-    RealityKit[RealityKitRouteFactory]
-    SceneKit[SceneKitRouteFactory]
-    Fitter[SurfaceFitter]
-
-    App --> RoutesView
-    RoutesView --> RoutesVM
-    RoutesView --> DetailVM
-
-    RoutesVM --> GetRoutes
-    DetailVM --> GetRoute
-
-    GetRoutes --> Repository
-    GetRoute --> Repository
-    Repository --> StravaRepo
-    StravaRepo --> StravaClient
-    StravaClient --> StravaAPI
-
-    DetailVM --> SceneBuilder
-    DetailVM --> SCNBuilder
-    SceneBuilder --> Projector
-    SCNBuilder --> Projector
-    Projector --> Normalizer
-    Normalizer --> Segments
-    Segments --> RealityKit
-    Segments --> SceneKit
-    SCNBuilder --> Fitter
+```
+Apps/RunScapeAR/        SwiftUI app: library, course screen, settings, import, AR screen
+Packages/CourseCore/    Pure Swift (Foundation only): GPX parsing, elevation processing, climb
+                        detection, time estimates, terrain tiles and cache, mesh building
+Packages/Platform/      SceneKit and ARKit adapters: 3D course view, fly-along, tabletop AR
+Packages/DataLayer/     Strava API client and Apple Health access (import sources)
+Packages/Domain/        Shared domain models
+Backend/strava-token/   Small serverless function that keeps the Strava client secret off the phone
+Docs/                   Product design, engineering review, renderer ADR, brand assets
+Scripts/                Format, lint and UI-test scripts used locally and in CI
 ```
 
-```text
-RunScapeAR/
-├── Apps/
-│   └── RunScapeAR/
-│
-├── Packages/
-│   ├── Domain/
-│   ├── DataLayer/
-│   └── Platform/
-│
-├── Scripts/
-├── .swiftformat
-└── .swiftlint.yml
+The rule that keeps this maintainable: **CourseCore knows nothing about SwiftUI, SceneKit or
+ARKit.** It produces plain buffers and numbers; Platform turns them into scenes; the app only
+coordinates. Heavy work (parsing, analysis, terrain decoding, mesh building) runs off the main
+thread, and the prepared scene is built once and reused by both the course view and AR.
+
+```
+GPX / Strava / Health ──► CourseCore ──► PreparedCourseScene ──► Platform (SceneKit / ARKit)
+                             │                                        ▲
+                             └── terrain tiles (DEM, imagery) ── cache ┘
 ```
 
-### Domain
+Why SceneKit and not RealityKit: see [Docs/ADR/0001-mvp-renderer.md](Docs/ADR/0001-mvp-renderer.md).
 
-Contains platform-independent business models, repository contracts and use cases.
-
-Examples:
-
-- `Route`
-- `RouteSummary`
-- `Activity`
-- `ActivitySummary`
-- `TrackPoint`
-- `GetRoutesUseCase`
-- `GetRouteUseCase`
-
-### DataLayer
-
-Responsible for external data access.
-
-```text
-Strava API
-    ↓
-DTO
-    ↓
-Mapper
-    ↓
-Repository
-    ↓
-Domain
-```
-
-Includes:
-
-- HTTP client abstraction
-- Strava API client
-- Route and activity DTOs
-- Stream decoding
-- Repository implementations
-- Unit and integration tests
-
-### Platform
-
-Contains Apple platform-specific functionality.
-
-```text
-TrackPoint[]
-    ↓
-TrackPointProjector
-    ↓
-LocalPoint3D[]
-    ↓
-RouteNormalizer
-    ↓
-RouteSegmentBuilder
-    ↓
-RealityKitRouteFactory → Entity (3D preview)
-SceneKitRouteFactory   → SCNNode (AR)
-    ↓
-TabletopArea + SurfaceFitter (fit route to the confirmed tabletop rectangle)
-```
-
-Responsibilities include:
-
-- Geographic coordinate projection
-- Route normalization
-- 3D geometry generation
-- RealityKit rendering (3D preview)
-- SceneKit rendering (AR placement)
-- Surface fitting and auto-scaling
-- AR route scene construction
-
-## 3D Route Pipeline
-
-```mermaid
-flowchart LR
-    A[Strava Streams] --> B[TrackPoint]
-    B --> C[TrackPointProjector]
-    C --> D[LocalPoint3D]
-    D --> E[RouteNormalizer]
-    E --> F[RouteSegmentBuilder]
-    F --> G[RouteSegment]
-    G --> H[RealityKitRouteFactory]
-    G --> S[SceneKitRouteFactory]
-    H --> I[RealityKit Entity]
-    S --> N[SCNNode]
-    I --> J[3D Preview]
-    N --> K[AR Placement]
-    K --> SF[SurfaceFitter]
-```
-
-## Application Flow
-
-```text
-Strava
-  ↓
-Routes
-  ↓
-Route Detail
-  ↓
-Interactive 3D Preview
-  ↓
-View in AR
-  ↓
-ARCoachingOverlay + Surface Detection
-  ↓
-Mark three tabletop points
-  ↓
-Review dimensions and confirm the outlined area
-  ↓
-Fit route bounds to the area with margins and a height limit
-  ↓
-Tap Place route inside area
-  ↓
-Stable SceneKit Route on Surface
-```
-
-## Development Setup
-
-### Requirements
-
-- macOS
-- Xcode
-- iOS 18+
-- Swift 6
-- Homebrew
-
-Install development tools:
+## Build and run
 
 ```bash
-brew install swiftlint swiftformat
+open Apps/RunScapeAR/RunScapeAR.xcodeproj
 ```
 
-### Code Quality
+Select the `RunScapeAR` scheme and an iPhone. AR only works on a physical device; everything
+else also runs in the simulator. The empty library offers a sample course, so no setup is needed
+to try it.
 
-Format:
+## Tests and code quality
+
+Each package tests on its own:
 
 ```bash
-./Scripts/format.sh
+swift test --package-path Packages/CourseCore
+swift test --package-path Packages/Platform
+swift test --package-path Packages/DataLayer
+swift test --package-path Packages/Domain
+npm test --prefix Backend/strava-token
 ```
 
-Check formatting:
-
-```bash
-./Scripts/check-format.sh
-```
-
-Lint:
-
-```bash
-./Scripts/lint.sh
-```
-
-## Tests
-
-Each package can be tested independently.
-
-Library connection-state regression tests compile the app's actual view-model sources:
-
-```bash
-swift test
-```
-
-They cover disconnect/reconnect during an in-flight load and late responses after cancellation. They also cover Health permission behavior and activity detail error/source mapping.
-
-Run the iOS screen tests on an available simulator:
+UI tests for the main flows (library, course screen, climbs, fly-along, settings, offline terrain):
 
 ```bash
 ./Scripts/test-ui.sh
 ```
 
-Set `TEST_DEVICE_ID` to select a specific simulator. Result bundles are saved under `TestResults/`.
-
-
+Formatting and lint (CI runs the same checks):
 
 ```bash
-cd Packages/Domain
-swift test
-
-cd ../DataLayer
-swift test
-
-cd ../Platform
-swift test
+./Scripts/format.sh
+./Scripts/check-format.sh
+./Scripts/lint.sh
 ```
 
-Strava integration tests are disabled by default so the standard test suite remains deterministic.
+## Strava setup (optional)
 
-To enable them:
+GPX import, Apple Health and the whole 3D/AR experience work without Strava. To enable
+"Connect with Strava":
 
-```bash
-RUN_STRAVA_INTEGRATION_TESTS=1 swift test
-```
+1. Create an API application at strava.com/settings/api and set the
+   **Authorization Callback Domain** to `localhost`.
+2. Deploy `Backend/strava-token` (for example on Vercel, with the root directory set to that folder)
+   and set `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` as environment variables there.
+   See [Backend/strava-token/README.md](Backend/strava-token/README.md).
+3. Set the `STRAVA_CLIENT_ID` and `STRAVA_TOKEN_URL` build settings of the app target
+   (the token URL ends in `/api`).
 
-A valid `STRAVA_ACCESS_TOKEN` must also be provided through the local environment.
+The client secret only ever lives in the function's environment. The function stores nothing and
+returns only the tokens the app needs. New Strava apps are limited to one athlete until Strava
+approves them for more.
 
-## Strava Configuration
+## Data sources and credits
 
-RunScape AR authenticates with Strava using OAuth 2.0. Tokens are stored securely in the iOS Keychain and refreshed automatically when expired.
-
-The `client_secret` never leaves the server. The iOS app talks to a lightweight OAuth broker that holds the secret and forwards token requests to Strava.
-
-```text
-iPhone App                 OAuth Broker              Strava API
-    │                          │                         │
-    ├── POST /token ──────────►│                         │
-    │   { client_id, code }    ├── + client_secret ─────►│
-    │                          │◄── token ───────────────┤
-    │◄── token ────────────────┤                         │
-    │                          │                         │
-    ├── POST /refresh ────────►│                         │
-    │   { client_id,           ├── + client_secret ─────►│
-    │     refresh_token }      │◄── token ───────────────┤
-    │◄── token ────────────────┤                         │
-```
-
-### OAuth Broker
-
-The broker lives in `Backend/oauth-broker/`. It is a zero-dependency Node.js server.
-
-Put your Client Secret into `Backend/oauth-broker/.env` (gitignored, see `.env.example`):
-
-```text
-STRAVA_CLIENT_SECRET=your-40-character-client-secret
-```
-
-Then start the broker:
-
-```bash
-cd Backend/oauth-broker
-npm start
-```
-
-The broker runs on port 3000 by default (override with `PORT`).
-
-### OAuth Setup
-
-Register a Strava API application at [strava.com/settings/api](https://www.strava.com/settings/api) and configure:
-
-- **Authorization Callback Domain**: `localhost`
-
-The app redirects to `runscapear://localhost/callback`.
-
-Set the following build settings on the RunScapeAR target (Build Settings → User-Defined). They are written into `Info.plist`, so they also apply when the app is launched from the home screen:
-
-```text
-STRAVA_CLIENT_ID        # your Strava application's Client ID
-OAUTH_BROKER_URL        # default: http://localhost:3000
-```
-
-On a physical iPhone, `localhost` is the phone itself: point `OAUTH_BROKER_URL` at your Mac's Bonjour name (for example `http://Your-Mac.local:3000`) or a deployed broker. The phone must be on the same Wi-Fi network and allow Local Network access.
-
-### Security
-
-The `client_secret` is held only by the OAuth broker and is never embedded in the iOS binary.
-
-Do not commit:
-
-- Access tokens
-- Refresh tokens
-- Client secrets
-- OAuth authorization codes
-
-## AR Testing
-
-The non-AR 3D route preview can be tested in the iOS Simulator.
-
-Actual AR features such as plane detection and route placement require a physical ARKit-compatible iPhone.
-
-## Current Status
-
-Implemented:
-
-- [x] Domain layer
-- [x] Strava networking
-- [x] Route repositories
-- [x] Activity repositories
-- [x] Route and activity stream parsing
-- [x] Interactive 3D route preview
-- [x] AR route placement (SceneKit + ARSCNView)
-- [x] AR route reposition
-- [x] AR surface detection, three-point tabletop measurement, and explicit placement confirmation
-- [x] Area-constrained uniform scaling, height limit, and pinch capped at the fitted size
-- [x] ARCoachingOverlayView onboarding
-- [x] AR session lifecycle management (background/foreground)
-- [x] Route elevation statistics
-- [x] Route detail UI with statistics
-- [x] Strava OAuth login
-- [x] Keychain token storage
-- [x] Automatic token refresh
-- [x] User-facing error messages with retry
-- [x] GitHub Actions CI
-- [x] SwiftLint / SwiftFormat
-- [x] Unit test suite
-- [x] Opt-in Strava integration tests
-- [x] Server-side OAuth broker (client_secret off device)
-
-Planned:
-
-- [ ] Activity list and detail UI
-- [ ] Route gradient visualization (color-coded segments)
-- [ ] MapKit route visualization
-- [ ] Activity replay
+- Elevation: Terrarium-encoded terrain tiles from AWS Open Data (Mapzen / Tilezen sources).
+- Satellite imagery on terrain: Sentinel-2 cloudless by EOX IT Services GmbH (contains modified
+  Copernicus Sentinel data). Off by default; check its licence before commercial use.
+- Map view: Apple Maps.
+- Strava data is shown with Strava's attribution, following its brand guidelines.
 
 ## Security
 
-Secrets and credentials must remain outside source control.
+- No secrets in source control. The Strava secret lives only in the token function's environment.
+- Strava tokens are kept in the Keychain; sign-in uses `ASWebAuthenticationSession` with a checked
+  `state` value.
+- Apple Health access is read-only and only requested when you choose to import or learn your pace.
 
-Local Xcode and SwiftPM metadata containing environment variables should remain ignored by Git.
+## Status
+
+The MVP is complete and runs on a physical iPhone 12: GPX import, analysis, 3D terrain, offline
+terrain, tabletop AR, fly-along, time estimates, satellite imagery, and Strava / Apple Health import.
+Still open before an App Store release: on-device performance measurements with Instruments,
+verification on a physical iOS 18 device, Strava's approval for more athletes, and the imagery licence.
 
 ## License
 
