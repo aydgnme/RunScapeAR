@@ -18,13 +18,13 @@ struct TabletopScreen: View {
                 TabletopView(controller: controller)
                     .ignoresSafeArea()
                     .accessibilityLabel("Camera view for placing \(session.course.name) on a table")
+                    .accessibilityValue(controller.isPlaced ? cardContent.accessibilityText : "")
             }
             VStack {
                 topBar
                 Spacer()
                 if controller?.isPlaced == true {
                     playControls
-                    infoCard
                 }
                 if session.isPlaying, let distance = session.scrubDistance {
                     Text(session.flightReadout(at: distance))
@@ -42,6 +42,10 @@ struct TabletopScreen: View {
             .padding(16)
         }
         .statusBarHidden()
+        // The card in the room: redrawn only when what it says changes.
+        .onChange(of: controller?.isPlaced == true ? cardContent : nil, initial: true) { _, content in
+            controller?.setCard(content.flatMap(ARCourseCard.image))
+        }
         .onAppear {
             // Only one 3D view renders at a time: the course view waits behind the camera.
             session.controller.isPaused = true
@@ -55,6 +59,7 @@ struct TabletopScreen: View {
                     contourFormat: session.controller.contourFormat
                 )
                 session.flightTarget = controller
+                controller?.onCardTap = { showsDetails.toggle() }
             }
         }
         .onDisappear {
@@ -110,61 +115,8 @@ struct TabletopScreen: View {
         .frame(maxWidth: 420)
     }
 
-    /// The course at a glance next to the model; tap for the details (DESIGN.md: data when needed).
-    private var infoCard: some View {
-        let course = session.course
-        let insights = session.insights
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) { showsDetails.toggle() }
-        } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(course.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Image(systemName: showsDetails ? "chevron.down" : "chevron.up")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(TrailTheme.secondary)
-                }
-                Text([
-                    CourseFormat.distance(course.distance),
-                    CourseFormat.gain(course.profile?.gain),
-                    CourseFormat.loss(course.profile?.loss)
-                ].joined(separator: " · "))
-                    .font(.footnote.monospacedDigit())
-                if let insights {
-                    Text("▲ \(CourseFormat.elevation(insights.summit.elevation)) · summit ~"
-                        + "\(CourseFormat.duration(insights.timeToSummit)) · finish ~"
-                        + CourseFormat.duration(insights.totalTime))
-                        .font(.footnote.monospacedDigit())
-                    if showsDetails {
-                        details(insights).font(.footnote.monospacedDigit())
-                    }
-                }
-            }
-            .foregroundStyle(TrailTheme.ink)
-            .frame(maxWidth: 420, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(showsDetails ? "Shows less" : "Shows more")
-        .accessibilityIdentifier("table-info")
-    }
-
-    @ViewBuilder
-    private func details(_ insights: CourseInsights) -> some View {
-        Divider()
-        if let hardest = session.hardest {
-            Text("Hardest: \(hardest.title) · \(hardest.summary)")
-        }
-        Text("Lowest point \(CourseFormat.elevation(insights.lowPoint.elevation)) · "
-            + "\(CourseFormat.distance(insights.downhillDistance)) downhill")
-        if let climb = insights.steepestClimb, let descent = insights.steepestDescent {
-            Text("Steepest: climb \(CourseFormat.percent(climb)) · descent \(CourseFormat.percent(descent))")
-        }
-        Text("Estimate: \(session.settings.pace.model.title), moving time")
-            .foregroundStyle(TrailTheme.secondary)
+    private var cardContent: ARCourseCard.Content {
+        session.arCardContent(expanded: showsDetails, live: session.arCardLive)
     }
 
     private func hint(for state: TabletopState) -> some View {

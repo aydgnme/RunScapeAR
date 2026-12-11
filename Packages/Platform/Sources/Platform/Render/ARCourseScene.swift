@@ -60,6 +60,10 @@
         /// The runner during a fly-along: a dot on the route with a short pole so it reads at table scale.
         @ObservationIgnored let markerNode = SCNNode()
         @ObservationIgnored private var flight: Flight?
+        /// The course card standing on the table beside the model (an image the app renders).
+        @ObservationIgnored let cardNode = SCNNode()
+        /// Called when the person taps the card in the room.
+        @ObservationIgnored public var onCardTap: (() -> Void)?
 
         nonisolated static let anchorName = "runscape.course"
 
@@ -83,6 +87,50 @@
             reticle.isHidden = true
             Self.buildMarker(markerNode)
             model.addChildNode(markerNode)
+            cardNode.isHidden = true
+            cardNode.name = "course-card"
+            // Turns to face the person as they walk around, but stays upright like a sign.
+            let facing = SCNBillboardConstraint()
+            facing.freeAxes = .Y
+            cardNode.constraints = [facing]
+            model.addChildNode(cardNode)
+        }
+
+        // MARK: Course card
+
+        /// Shows `image` as a card standing on the table to the right of the model, half the
+        /// model's width; nil hides it. Pinch, twist and drag carry it along with the model.
+        public func setCard(_ image: CGImage?) {
+            guard let image, image.width > 0 else {
+                cardNode.isHidden = true
+                return
+            }
+            let (low, high) = model.boundingBox
+            let span = max(high.x - low.x, high.z - low.z, 0.01)
+            let width = CGFloat(span) * 0.5
+            let height = width * CGFloat(image.height) / CGFloat(image.width)
+            let plane = (cardNode.geometry as? SCNPlane) ?? Self.cardPlane()
+            plane.width = width
+            plane.height = height
+            plane.firstMaterial?.diffuse.contents = image
+            cardNode.geometry = plane
+            // Bottom edge just above the table, left edge a little clear of the model.
+            cardNode.simdPosition = SIMD3(
+                high.x + Float(width) / 2 + span * 0.05,
+                low.y + Float(height) / 2 + span * 0.02,
+                (low.z + high.z) / 2
+            )
+            cardNode.isHidden = false
+        }
+
+        private static func cardPlane() -> SCNPlane {
+            let plane = SCNPlane(width: 1, height: 1)
+            let material = SCNMaterial()
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.blendMode = .alpha
+            plane.materials = [material]
+            return plane
         }
 
         private static func buildMarker(_ node: SCNNode) {
@@ -283,7 +331,18 @@
         }
 
         @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let view, anchor == nil, case .normal = tracking else { return }
+            guard let view else { return }
+            if anchor != nil {
+                let hits = view.hitTest(
+                    gesture.location(in: view),
+                    options: [.searchMode: SCNHitTestSearchMode.all.rawValue]
+                )
+                if !cardNode.isHidden, hits.contains(where: { $0.node === cardNode }) {
+                    onCardTap?()
+                }
+                return
+            }
+            guard case .normal = tracking else { return }
             if let hit = surfaceHit(at: gesture.location(in: view)) ?? surfaceUnderCentre {
                 place(at: hit)
             }
