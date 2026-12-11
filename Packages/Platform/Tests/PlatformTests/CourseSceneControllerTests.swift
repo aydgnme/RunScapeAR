@@ -1,0 +1,89 @@
+import CourseCore
+import Foundation
+@testable import Platform
+@preconcurrency import SceneKit
+import Testing
+
+@MainActor
+struct CourseSceneControllerTests {
+    private func course(name: String = "Test") async throws -> Course {
+        var xml = "<gpx><trk><name>\(name)</name><trkseg>"
+        for index in 0 ..< 120 {
+            let latitude = 46 + Double(index) * 20 / 111_195
+            xml += "<trkpt lat=\"\(latitude)\" lon=\"10\"><ele>\(1000 + Double(index) * 2)</ele></trkpt>"
+        }
+        xml += "</trkseg></trk></gpx>"
+        let imported = try CourseImporter().importCourse(data: Data(xml.utf8), fallbackName: name)
+        return await CourseAnalyzer().analyze(imported)
+    }
+
+    private func stages(_ course: Course) throws -> (flat: PreparedCourseScene, terrain: PreparedCourseScene) {
+        let builder = CourseSceneBuilder(textureRenderer: TerrainTextureRenderer(maximumSide: 64))
+        let flat = try #require(builder.flat(course))
+        let plan = HeightFieldPlanner(vertexBudget: 400).plan(flat.frame.extent, maximumZoom: 15)
+        let slope = try #require(TerrainHeightGrid(size: 2, elevations: [900, 1400, 900, 1400]))
+        let field = try #require(TerrainHeightField.build(
+            plan, grids: Dictionary(uniqueKeysWithValues: plan.tiles.map { ($0, slope) })
+        ))
+        return (flat, builder.withTerrain(course, field: field, tileKeys: []))
+    }
+
+    private func routeVertices(_ controller: CourseSceneController) -> Int {
+        controller.routeNode.geometry?.sources(for: .vertex).first?.vectorCount ?? 0
+    }
+
+    @Test func flatStageDrawsBaseAndRouteOnly() async throws {
+        let (flat, _) = try await stages(course())
+        let controller = CourseSceneController()
+        controller.show(flat)
+        #expect(!controller.hasTerrain)
+        #expect(controller.drawableNodeCount == 2)
+        #expect(routeVertices(controller) == flat.routeFlat.vertexCount)
+    }
+
+    @Test func terrainWithoutAnimationReachesTheFinalStateAtOnce() async throws {
+        let (flat, staged) = try await stages(course())
+        let controller = CourseSceneController()
+        controller.show(flat)
+        controller.applyTerrain(staged, animated: false)
+        #expect(controller.hasTerrain)
+        #expect(controller.baseNode.isHidden)
+        #expect(controller.drawableNodeCount == 2) // terrain + route: batched, never per segment
+        #expect(controller.terrainNode?.opacity == 1)
+        #expect(controller.routeNode.action(forKey: "settle") == nil)
+    }
+
+    @Test func cancellingAnAnimatedSettleJumpsToTheDrapedRoute() async throws {
+        let (flat, staged) = try await stages(course())
+        let controller = CourseSceneController()
+        controller.show(flat)
+        controller.applyTerrain(staged, animated: true)
+        #expect(controller.routeNode.action(forKey: "settle") != nil)
+        controller.cancelTransitions()
+        #expect(controller.routeNode.action(forKey: "settle") == nil)
+        #expect(controller.baseNode.isHidden)
+        #expect(controller.terrainNode?.opacity == 1)
+        #expect(routeVertices(controller) == staged.terrain?.routeDraped.vertexCount)
+    }
+
+    @Test func showingAnotherCourseDropsThePreviousTerrain() async throws {
+        let (flat, staged) = try await stages(course())
+        let controller = CourseSceneController()
+        controller.show(flat)
+        controller.applyTerrain(staged, animated: false)
+        controller.show(flat)
+        #expect(!controller.hasTerrain)
+        #expect(!controller.baseNode.isHidden)
+        #expect(controller.drawableNodeCount == 2)
+    }
+
+    @Test func blendInterpolatesPositionsOnly() async throws {
+        let (_, staged) = try await stages(course())
+        let terrain = try #require(staged.terrain)
+        let start = CourseSceneController.blend(staged.routeFlat, terrain.routeDraped, 0)
+        let end = CourseSceneController.blend(staged.routeFlat, terrain.routeDraped, 1)
+        #expect(start.positions == staged.routeFlat.positions)
+        #expect(end.positions == terrain.routeDraped.positions)
+        #expect(start.indices == terrain.routeDraped.indices)
+    }
+}

@@ -95,7 +95,9 @@ struct RunScapeARApp: App {
     @ViewBuilder
     private var rootContent: some View {
         #if DEBUG
-            if let preview = DesignPreviewScreen.requested {
+            if ProcessInfo.processInfo.arguments.contains("--course-scene-preview") {
+                CourseScenePreview()
+            } else if let preview = DesignPreviewScreen.requested {
                 preview
             } else {
                 authenticatedContent
