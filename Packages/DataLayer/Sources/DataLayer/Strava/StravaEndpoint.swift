@@ -32,6 +32,8 @@ enum StravaEndpoint {
         keys: [String]
     )
 
+    case routeGPX(id: Int64)
+
     var path: String {
         switch self {
         case .authenticatedAthlete:
@@ -54,7 +56,18 @@ enum StravaEndpoint {
 
         case let .activityStreams(id, _):
             "/activities/\(id)/streams"
+
+        case let .routeGPX(id):
+            "/routes/\(id)/export_gpx"
         }
+    }
+
+    /// GPX export answers with XML; everything else with JSON.
+    var accept: String {
+        if case .routeGPX = self {
+            return "application/gpx+xml, application/xml;q=0.9, */*;q=0.8"
+        }
+        return "application/json"
     }
 
     var queryItems: [URLQueryItem] {

@@ -33,7 +33,7 @@ private actor MockStravaAPI: StravaAPI {
         page: Int,
         perPage: Int
     ) async throws -> [StravaRouteDTO] {
-        routesResult
+        Array(routesResult.dropFirst((page - 1) * perPage).prefix(perPage))
     }
 
     func route(
@@ -223,4 +223,16 @@ func fetchRouteWithInvalidIDThrowsError() async {
             "Unexpected error: \(error)"
         )
     }
+}
+
+@Test(arguments: [0, 30, 31, 60, 61])
+func fetchRoutesLoadsAllPages(count: Int) async throws {
+    let api = MockStravaAPI()
+    await api.setRoutes((0 ..< count).map { index in
+        StravaRouteDTO(id: Int64(index), name: "Route", distance: 100, elevationGain: 10)
+    })
+    let repository = StravaRouteRepository(api: api)
+    let result = try await repository.fetchRoutes()
+    #expect(result.count == count)
+    #expect(result.map(\.id) == (0 ..< count).map { String($0) })
 }

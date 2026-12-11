@@ -1,3 +1,13 @@
 
 # Swift Package Manager / Xcode local metadata
 Packages/*/.swiftpm/
+
+# OAuth broker secrets
+Backend/oauth-broker/.env
+
+# Root SwiftPM regression checks
+/.build/
+/.swiftpm/
+
+# Generated XCTest artifacts
+/TestResults/

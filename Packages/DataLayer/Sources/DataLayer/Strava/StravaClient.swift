@@ -48,7 +48,7 @@ public final class StravaClient: @unchecked Sendable {
             method: .get,
             headers: [
                 "Authorization": "Bearer \(token)",
-                "Accept": "application/json"
+                "Accept": endpoint.accept
             ]
         )
 

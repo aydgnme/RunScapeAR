@@ -8,13 +8,16 @@
 public struct RouteSegment: Equatable, Sendable {
     public let start: LocalPoint3D
     public let end: LocalPoint3D
+    public let gradientClass: GradientClass?
 
     public init(
         start: LocalPoint3D,
-        end: LocalPoint3D
+        end: LocalPoint3D,
+        gradientClass: GradientClass? = nil
     ) {
         self.start = start
         self.end = end
+        self.gradientClass = gradientClass
     }
 
     public var midpoint: LocalPoint3D {

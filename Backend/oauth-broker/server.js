@@ -1,11 +1,21 @@
 const http = require("node:http");
 const https = require("node:https");
+const path = require("node:path");
+
+// Load Backend/oauth-broker/.env (gitignored) when present.
+try {
+  process.loadEnvFile(path.join(__dirname, ".env"));
+} catch {}
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_SECRET = process.env.STRAVA_CLIENT_SECRET;
 
-if (!CLIENT_SECRET) {
-  console.error("STRAVA_CLIENT_SECRET environment variable is required");
+// Strava client secrets are 40 hex characters.
+if (!CLIENT_SECRET || !/^[0-9a-f]{40}$/i.test(CLIENT_SECRET)) {
+  console.error(
+    "STRAVA_CLIENT_SECRET is missing or invalid. Paste the Client Secret " +
+      "from strava.com/settings/api into Backend/oauth-broker/.env",
+  );
   process.exit(1);
 }
 
@@ -56,7 +66,7 @@ function forwardToStrava(body) {
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 }
 
@@ -69,13 +79,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  const url = new URL(req.url, `http://localhost:${PORT}`);
+
+  if (url.pathname === "/health" && req.method === "GET") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ status: "ok" }));
+    return;
+  }
+
   if (req.method !== "POST") {
     res.writeHead(405, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ error: "Method not allowed" }));
     return;
   }
-
-  const url = new URL(req.url, `http://localhost:${PORT}`);
 
   if (url.pathname === "/token") {
     try {

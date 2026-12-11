@@ -54,7 +54,31 @@ jobs:
           swift test \
             --package-path Packages/DataLayer
 
+      - name: Test CourseCore
+        run: |
+          swift test \
+            --package-path Packages/CourseCore
+
       - name: Test Platform
         run: |
           swift test \
             --package-path Packages/Platform
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test Strava token function
+        run: npm test --prefix Backend/strava-token
+
+      - name: Test MVP screens
+        run: ./Scripts/test-ui.sh
+
+      - name: Save MVP test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvp-ui-results
+          path: TestResults/*.xcresult
+          if-no-files-found: ignore

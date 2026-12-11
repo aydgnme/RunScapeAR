@@ -14,25 +14,75 @@ public struct SceneKitRouteFactory: Sendable {
     ) -> SCNNode {
         let root = SCNNode()
 
-        let material = SCNMaterial()
-        material.diffuse.contents = CGColor(
-            red: 1.0,
-            green: 0.5,
-            blue: 0.0,
-            alpha: 1.0
-        )
-        material.roughness.contents = 0.6
+        var materialCache: [GradientClass: SCNMaterial] = [:]
 
         for segment in segments {
             guard segment.length > 0 else { continue }
+            let mat = material(
+                for: segment.gradientClass,
+                cache: &materialCache
+            )
             let node = makeSegmentNode(
                 from: segment,
-                material: material
+                material: mat
             )
             root.addChildNode(node)
         }
 
         return root
+    }
+
+    private func material(
+        for gradientClass: GradientClass?,
+        cache: inout [GradientClass: SCNMaterial]
+    ) -> SCNMaterial {
+        guard let gradientClass else {
+            return defaultMaterial()
+        }
+        if let cached = cache[gradientClass] {
+            return cached
+        }
+        let mat = SCNMaterial()
+        mat.diffuse.contents = color(for: gradientClass)
+        mat.roughness.contents = 0.6
+        cache[gradientClass] = mat
+        return mat
+    }
+
+    private func defaultMaterial() -> SCNMaterial {
+        let mat = SCNMaterial()
+        mat.diffuse.contents = CGColor(
+            red: 1.0, green: 0.5, blue: 0.0, alpha: 1.0
+        )
+        mat.roughness.contents = 0.6
+        return mat
+    }
+
+    private func color(
+        for gradientClass: GradientClass
+    ) -> CGColor {
+        switch gradientClass {
+        case .steepDescent:
+            CGColor(
+                red: 0.2, green: 0.4, blue: 1.0, alpha: 1.0
+            )
+        case .descent:
+            CGColor(
+                red: 0.4, green: 0.7, blue: 1.0, alpha: 1.0
+            )
+        case .flat:
+            CGColor(
+                red: 0.3, green: 0.85, blue: 0.3, alpha: 1.0
+            )
+        case .moderateClimb:
+            CGColor(
+                red: 1.0, green: 0.75, blue: 0.0, alpha: 1.0
+            )
+        case .steepClimb:
+            CGColor(
+                red: 1.0, green: 0.2, blue: 0.2, alpha: 1.0
+            )
+        }
     }
 
     private func makeSegmentNode(

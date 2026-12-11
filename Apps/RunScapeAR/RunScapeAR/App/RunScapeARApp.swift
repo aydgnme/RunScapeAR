@@ -1,120 +1,61 @@
-import DataLayer
-import Domain
+import Platform
 import SwiftUI
 
 @main
 struct RunScapeARApp: App {
-    @State private var authViewModel: AuthViewModel
-
-    private let tokenStore: any TokenStore
-    private let oauthClient: StravaOAuthClient
-    private let oauthConfig: StravaOAuthConfig
-    private let httpClient: any HTTPClient
-    private let stravaClient: StravaClient
-
-    init() {
-        let httpClient = URLSessionHTTPClient()
-        self.httpClient = httpClient
-
-        let brokerURLString = ProcessInfo.processInfo.environment[
-            "OAUTH_BROKER_URL"
-        ] ?? "http://localhost:3000"
-
-        let config = StravaOAuthConfig(
-            clientID: ProcessInfo.processInfo.environment[
-                "STRAVA_CLIENT_ID"
-            ] ?? "",
-            brokerURL: URL(string: brokerURLString)!
-        )
-
-        oauthConfig = config
-
-        let tokenStore = KeychainTokenStore()
-        self.tokenStore = tokenStore
-
-        let oauthClient = StravaOAuthClient(
-            httpClient: httpClient,
-            config: config
-        )
-
-        self.oauthClient = oauthClient
-
-        let tokenProvider: any AccessTokenProvider = if let envToken = ProcessInfo.processInfo.environment[
-            "STRAVA_ACCESS_TOKEN"
-        ], !envToken.isEmpty {
-            EnvironmentAccessTokenProvider()
-        } else {
-            OAuthAccessTokenProvider(
-                tokenStore: tokenStore,
-                oauthClient: oauthClient
-            )
-        }
-
-        stravaClient = StravaClient(
-            httpClient: httpClient,
-            tokenProvider: tokenProvider
-        )
-
-        let authVM = AuthViewModel(
-            config: config,
-            oauthClient: oauthClient,
-            tokenStore: tokenStore
-        )
-
-        _authViewModel = State(initialValue: authVM)
-    }
+    @State private var model = AppModel.live()
 
     var body: some Scene {
         WindowGroup {
-            if usesEnvironmentToken || authViewModel.isAuthenticated {
-                RoutesView(
-                    viewModel: makeRoutesViewModel(),
-                    makeRouteDetailViewModel:
-                    makeRouteDetailViewModel,
-                    showSignOut: !usesEnvironmentToken,
-                    onSignOut: { authViewModel.signOut() }
-                )
-            } else {
-                LoginView(viewModel: authViewModel)
+            RootView(model: model)
+                .tint(TrailTheme.ink)
+                .onOpenURL { url in
+                    // Share sheet, "Open in" and Files all deliver the GPX file here (D6: it opens).
+                    Task { await model.importFile(at: url) }
+                }
+        }
+    }
+}
+
+struct RootView: View {
+    let model: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            switch model.screen {
+            case .starting:
+                TrailTheme.canvas.ignoresSafeArea()
+            case .library:
+                LibraryView(model: model)
+            case .course:
+                if let session = model.session {
+                    CourseScreen(
+                        session: session,
+                        notice: model.notice,
+                        onDownloadTerrain: { model.downloadTerrain() },
+                        onBack: { model.showLibrary() }
+                    )
+                    .id(session.id)
+                }
             }
         }
-    }
-
-    private var usesEnvironmentToken: Bool {
-        if let token = ProcessInfo.processInfo.environment[
-            "STRAVA_ACCESS_TOKEN"
-        ] {
-            return !token.isEmpty
+        .task {
+            model.reduceMotion = reduceMotion
+            await model.start()
         }
-        return false
-    }
-
-    @MainActor
-    private func makeRoutesViewModel() -> RoutesViewModel {
-        let repository = StravaRouteRepository(
-            client: stravaClient
-        )
-
-        return RoutesViewModel(
-            getRoutes: GetRoutesUseCase(
-                repository: repository
-            )
-        )
-    }
-
-    @MainActor
-    private func makeRouteDetailViewModel(
-        routeID: String
-    ) -> RouteDetailViewModel {
-        let repository = StravaRouteRepository(
-            client: stravaClient
-        )
-
-        return RouteDetailViewModel(
-            routeID: routeID,
-            getRoute: GetRouteUseCase(
-                repository: repository
-            )
-        )
+        .onChange(of: reduceMotion) { model.reduceMotion = reduceMotion }
+        .alert(
+            model.importFailure?.title ?? "",
+            isPresented: Binding(get: { model.importFailure != nil }, set: {
+                if !$0 {
+                    model.importFailure = nil
+                }
+            })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.importFailure?.reason ?? "")
+        }
     }
 }

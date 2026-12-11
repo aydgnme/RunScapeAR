@@ -22,13 +22,9 @@ public struct SurfaceFitter: Sendable {
         surfaceWidth: Float,
         surfaceDepth: Float
     ) -> Float? {
-        guard routeWidth > 0, routeDepth > 0 else {
-            return nil
-        }
-
-        guard
-            surfaceWidth >= minimumSurfaceDimension,
-            surfaceDepth >= minimumSurfaceDimension
+        guard routeWidth > 0, routeDepth > 0,
+              surfaceWidth >= minimumSurfaceDimension,
+              surfaceDepth >= minimumSurfaceDimension
         else {
             return nil
         }
@@ -48,7 +44,14 @@ public struct SurfaceFitter: Sendable {
         let fittedLargest = largestDim * scale
 
         if fittedLargest < minimumFootprint {
-            scale = minimumFootprint / largestDim
+            let clampedScale = minimumFootprint / largestDim
+            let clampedW = routeWidth * clampedScale
+            let clampedD = routeDepth * clampedScale
+            if clampedW <= availableWidth,
+               clampedD <= availableDepth
+            {
+                scale = clampedScale
+            }
         } else if fittedLargest > maximumFootprint {
             scale = maximumFootprint / largestDim
         }

@@ -9,18 +9,28 @@ public struct StravaOAuthConfig: Sendable {
     public init(
         clientID: String,
         brokerURL: URL,
-        redirectURI: String = "runscapear://oauth/callback",
+        // Strava matches the redirect host against the app's
+        // Authorization Callback Domain; `localhost` is always allowed.
+        redirectURI: String = "runscapear://localhost/callback",
         scopes: String = "read,read_all,activity:read_all"
     ) {
-        self.clientID = clientID
+        self.clientID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         self.brokerURL = brokerURL
         self.redirectURI = redirectURI
         self.scopes = scopes
     }
 
     public var authorizationURL: URL? {
+        guard !clientID.isEmpty,
+              clientID.utf8.allSatisfy({ (48 ... 57).contains($0) }),
+              let numericID = Int64(clientID), numericID > 0
+        else { return nil }
+
+        // The web endpoint keeps the flow inside ASWebAuthenticationSession;
+        // `/oauth/mobile/authorize` hands off to the Strava app, whose
+        // redirect the session cannot capture.
         var components = URLComponents(
-            string: "https://www.strava.com/oauth/mobile/authorize"
+            string: "https://www.strava.com/oauth/authorize"
         )
 
         components?.queryItems = [

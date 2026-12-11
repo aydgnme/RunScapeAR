@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "Platform",
     platforms: [
-        .iOS(.v17),
+        .iOS(.v18),
         .macOS(.v14)
     ],
     products: [
@@ -15,7 +15,8 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(path: "../Domain")
+        .package(path: "../Domain"),
+        .package(path: "../CourseCore")
     ],
     targets: [
         .target(
@@ -24,6 +25,10 @@ let package = Package(
                 .product(
                     name: "Domain",
                     package: "Domain"
+                ),
+                .product(
+                    name: "CourseCore",
+                    package: "CourseCore"
                 )
             ]
         ),
