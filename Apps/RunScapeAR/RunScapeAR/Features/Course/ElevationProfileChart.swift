@@ -11,19 +11,20 @@ struct ElevationProfileChart: View {
 
     var body: some View {
         let course = session.course
-        let floor = course.profile?.minimum ?? 0
         Chart {
             ForEach(course.climbs + course.notableSections) { section in
                 RectangleMark(
                     xStart: .value("Start", CourseFormat.axisValue(section.startDistance)),
-                    xEnd: .value("End", CourseFormat.axisValue(section.endDistance))
+                    xEnd: .value("End", CourseFormat.axisValue(section.endDistance)),
+                    yStart: .value("Bottom", yDomain.lowerBound),
+                    yEnd: .value("Top", yDomain.upperBound)
                 )
                 .foregroundStyle(band(for: section))
             }
             ForEach(session.chartPoints) { point in
                 AreaMark(
                     x: .value("Distance", CourseFormat.axisValue(point.distance)),
-                    yStart: .value("Floor", floor),
+                    yStart: .value("Floor", yDomain.lowerBound),
                     yEnd: .value("Elevation", point.elevation)
                 )
                 .foregroundStyle(TrailTheme.ink.opacity(0.14))
@@ -40,7 +41,7 @@ struct ElevationProfileChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1.5))
             }
         }
-        .chartYScale(domain: .automatic(includesZero: false))
+        .chartYScale(domain: yDomain)
         .chartXAxisLabel(CourseFormat.axisUnit, alignment: .trailing)
         .chartOverlay { proxy in
             GeometryReader { geometry in
@@ -58,6 +59,13 @@ struct ElevationProfileChart: View {
             step(direction == .increment ? 1 : -1)
         }
         .accessibilityIdentifier("elevation-profile")
+    }
+
+    /// Lowest to highest point with a little headroom, so the profile's shape fills the chart.
+    private var yDomain: ClosedRange<Double> {
+        guard let profile = session.course.profile else { return 0 ... 1 }
+        let padding = max((profile.maximum - profile.minimum) * 0.08, 10)
+        return (profile.minimum - padding) ... (profile.maximum + padding)
     }
 
     private func band(for section: CourseSection) -> Color {

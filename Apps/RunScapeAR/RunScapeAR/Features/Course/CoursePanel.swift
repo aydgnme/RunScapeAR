@@ -225,14 +225,18 @@ private struct SelectionCard: View {
     let isHardest: Bool
     let onClear: () -> Void
 
+    /// "km 18.2–21.0"
+    private var range: String {
+        let end = CourseFormat.axisValue(section.endDistance).formatted(.number.precision(.fractionLength(1)))
+        return "\(CourseFormat.marker(section.startDistance))–\(end)"
+    }
+
     var body: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(section.title + (isHardest ? " · hardest" : "")).font(.headline)
-                Text(
-                    "\(CourseFormat.marker(section.startDistance))–\(CourseFormat.axisValue(section.endDistance).formatted(.number.precision(.fractionLength(1)))) · \(section.change)"
-                )
-                .font(.subheadline.monospacedDigit())
+                Text("\(range) · \(section.change)")
+                    .font(.subheadline.monospacedDigit())
                 Text("avg \(CourseFormat.percent(section.averageGradient)) · \(section.maximumLabel)")
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(TrailTheme.secondary)
@@ -260,23 +264,17 @@ struct ClimbMethodSheet: View {
         NavigationStack {
             List {
                 Section("A climb is") {
-                    Text(
-                        "At least \(CourseFormat.elevation(rules.climbMinimumGain)) of gain at an average of at least \(CourseFormat.percent(rules.climbMinimumAverageGradient)). Short dips under \(CourseFormat.elevation(rules.dipMergeTolerance)) don't split a climb. Descents use the same rules downhill."
-                    )
-                    Text(
-                        "\"max\" is the steepest average over \(CourseFormat.elevation(rules.sustainedGradientWindow)), not a single point."
-                    )
-                    Text(
-                        "Key climbs are ranked by gain × average gradient. It helps you choose what to study; it isn't an effort model."
-                    )
+                    Text(climbRule(rules))
+                    Text(maximumRule(rules))
+                    Text("Key climbs are ranked by gain × average gradient. It helps you choose what to study; "
+                        + "it isn't an effort model.")
                 }
                 Section("Elevation") {
-                    Text(
-                        "Numbers come from the file's own elevation, smoothed every \(CourseFormat.elevation(rules.resampleSpacing)). If the file has none, terrain data is used and labelled."
-                    )
-                    Text(
-                        "Total gain can differ from a race's official figure: every tool samples and smooths differently. RunScape never adjusts it to match."
-                    )
+                    Text("Numbers come from the file's own elevation, smoothed every "
+                        + "\(CourseFormat.elevation(rules.resampleSpacing)). If the file has none, terrain data "
+                        + "is used and labelled.")
+                    Text("Total gain can differ from a race's official figure: every tool samples and smooths "
+                        + "differently. RunScape never adjusts it to match.")
                 }
             }
             .navigationTitle("How climbs are found")
@@ -285,5 +283,18 @@ struct ClimbMethodSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+    }
+
+    private func climbRule(_ rules: AnalysisThresholds) -> String {
+        let gain = CourseFormat.elevation(rules.climbMinimumGain)
+        let gradient = CourseFormat.percent(rules.climbMinimumAverageGradient)
+        let dip = CourseFormat.elevation(rules.dipMergeTolerance)
+        return "At least \(gain) of gain at an average of at least \(gradient). Short dips under \(dip) "
+            + "don't split a climb. Descents use the same rules downhill."
+    }
+
+    private func maximumRule(_ rules: AnalysisThresholds) -> String {
+        "\"max\" is the steepest average over \(CourseFormat.elevation(rules.sustainedGradientWindow)), "
+            + "not a single point."
     }
 }

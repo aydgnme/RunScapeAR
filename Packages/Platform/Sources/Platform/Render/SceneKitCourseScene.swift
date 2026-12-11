@@ -69,6 +69,26 @@ public final class CourseSceneController {
     private var selection: CourseSection?
     /// The view showing this scene, so programmatic framing can move SceneKit's orbit pivot too.
     weak var view: SCNView?
+    /// Width ÷ height of the view. The field of view applies to the narrower side, so the course
+    /// fits a portrait phone as well as landscape.
+    var viewAspect: CGFloat = 0.5 {
+        didSet {
+            cameraNode.camera?.projectionDirection = viewAspect < 1 ? .horizontal : .vertical
+        }
+    }
+
+    /// tan(half the vertical field of view), whichever side the field of view is applied to.
+    private var verticalHalfTangent: Float {
+        let tangent = Float(tan((cameraNode.camera?.fieldOfView ?? 45) * .pi / 180 / 2))
+        return viewAspect < 1 ? tangent / Float(viewAspect) : tangent
+    }
+
+    /// tan(half the horizontal field of view).
+    private var horizontalHalfTangent: Float {
+        let tangent = Float(tan((cameraNode.camera?.fieldOfView ?? 45) * .pi / 180 / 2))
+        return viewAspect < 1 ? tangent : tangent * Float(viewAspect)
+    }
+
     /// Fraction of the view's height not covered by the panel (D15: frame above the panel).
     public private(set) var visibleFraction: CGFloat = 1
 
@@ -93,6 +113,7 @@ public final class CourseSceneController {
         cameraNode.camera?.zNear = 0.001
         cameraNode.camera?.zFar = 100
         cameraNode.camera?.fieldOfView = 45
+        cameraNode.camera?.projectionDirection = .horizontal
         scene.rootNode.addChildNode(cameraNode)
     }
 
@@ -265,18 +286,19 @@ public final class CourseSceneController {
     }
 
     private func frameSelection(duration: TimeInterval) {
-        guard let selection, let prepared, let line, let camera = cameraNode.camera else { return }
+        guard let selection, let prepared, let line else { return }
         let bounds = prepared.bounds(of: selection, on: line)
-        let halfAngle = Float(camera.fieldOfView * .pi / 180 / 2)
         let fraction = Float(visibleFraction)
-        let distance = bounds.extent() * 0.75 / tan(halfAngle) / fraction
+        // Fit the section in the uncovered height and in the full width.
+        let halfSize = bounds.extent() * 0.75
+        let distance = max(halfSize / (verticalHalfTangent * fraction), halfSize / horizontalHalfTangent)
         var direction = -cameraNode.simdWorldFront
         direction.y = max(direction.y, 0.55)
         direction = simd_normalize(direction)
         let position = bounds.centre + direction * distance
         // Aim below the centre so the section sits in the middle of the area above the panel.
         let up = simd_normalize(simd_cross(simd_cross(-direction, SIMD3(0, 1, 0)), -direction))
-        let shift = tan(halfAngle) * distance * (1 - fraction)
+        let shift = verticalHalfTangent * distance * (1 - fraction)
         move(to: position - up * shift, lookingAt: bounds.centre - up * shift, duration: duration)
     }
 
@@ -332,7 +354,8 @@ public final class CourseSceneController {
         }
 
         public func makeUIView(context: Context) -> SCNView {
-            let view = SCNView()
+            let view = CourseSCNView()
+            view.controller = controller
             controller.view = view
             view.scene = controller.scene
             view.pointOfView = controller.cameraNode
@@ -352,6 +375,22 @@ public final class CourseSceneController {
         }
 
         public func updateUIView(_ uiView: SCNView, context: Context) {}
+
+        /// Keeps the controller told about the view's shape (portrait vs landscape framing).
+        final class CourseSCNView: SCNView {
+            weak var controller: CourseSceneController?
+
+            override func layoutSubviews() {
+                super.layoutSubviews()
+                guard bounds.width > 0, bounds.height > 0 else { return }
+                let aspect = bounds.width / bounds.height
+                MainActor.assumeIsolated {
+                    if abs((controller?.viewAspect ?? aspect) - aspect) > 0.001 {
+                        controller?.viewAspect = aspect
+                    }
+                }
+            }
+        }
 
         public static func dismantleUIView(_ uiView: SCNView, coordinator: ()) {
             uiView.scene = nil
