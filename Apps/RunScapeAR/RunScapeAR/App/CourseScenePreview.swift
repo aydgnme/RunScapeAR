@@ -62,7 +62,7 @@
             for index in 0 ..< 2400 {
                 let metres = Double(index) * 5
                 let latitude = 46.52 + metres / 111_195 * 0.6
-                let longitude = 12.05 + sin(metres / 1500) * 0.02 + metres / 78_000 * 0.4
+                let longitude = 12.05 + sin(metres / 1500) * 0.02 + metres / 78000 * 0.4
                 let elevation = 1800 + 500 * sin(metres / 3000)
                 xml += "<trkpt lat=\"\(latitude)\" lon=\"\(longitude)\"><ele>\(elevation)</ele></trkpt>"
             }
