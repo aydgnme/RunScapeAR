@@ -48,4 +48,21 @@ final class CourseInfoTests: XCTestCase {
         toggle.tap()
         XCTAssertTrue(app.buttons["reset-camera"].waitForExistence(timeout: 3))
     }
+
+    func testFlyAlongPlaysThePausesAndFollowsTheSelectedClimb() {
+        let app = launch(["--open-sample"])
+        let fly = app.buttons["fly"]
+        XCTAssertTrue(fly.waitForExistence(timeout: 10))
+        XCTAssertEqual(fly.label, "Fly the course")
+        fly.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["flight-readout"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["fly-speed"].exists)
+        app.buttons["fly-speed"].tap()
+        XCTAssertEqual(app.buttons["fly-speed"].label, "Speed 2 times")
+        app.buttons["fly"].tap() // pause
+        XCTAssertFalse(app.descendants(matching: .any)["flight-readout"].waitForExistence(timeout: 1))
+
+        app.buttons["hardest-climb"].tap()
+        XCTAssertTrue(app.buttons["fly"].label.hasPrefix("Fly Climb "))
+    }
 }

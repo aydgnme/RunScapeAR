@@ -105,6 +105,8 @@ public final class CourseSceneController {
     let calloutRoot = SCNNode()
     private(set) var terrainNode: SCNNode?
     private var callouts: [CalloutLabel] = []
+    /// The fly-along in progress (FlyThrough.swift).
+    var flight: Flight?
     /// Formats contour numbers on the terrain (units follow the app's setting); nil hides them.
     public var contourFormat: ((Double) -> String)?
     /// Callout height in model units (the course's longest side is 1).
