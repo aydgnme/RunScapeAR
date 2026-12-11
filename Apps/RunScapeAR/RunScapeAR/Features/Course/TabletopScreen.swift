@@ -8,6 +8,7 @@ struct TabletopScreen: View {
     let session: CourseSession
     let onClose: () -> Void
     @State private var controller: TabletopController?
+    @State private var showsDetails = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -21,6 +22,9 @@ struct TabletopScreen: View {
             VStack {
                 topBar
                 Spacer()
+                if controller?.isPlaced == true {
+                    infoCard
+                }
                 if let controller {
                     hint(for: controller.state)
                 }
@@ -32,7 +36,13 @@ struct TabletopScreen: View {
             // Only one 3D view renders at a time: the course view waits behind the camera.
             session.controller.isPaused = true
             if controller == nil, let scene = session.controller.currentScene {
-                controller = TabletopController(scene: scene)
+                // Same labels as the 3D view: callouts above the route, numbers on the contours.
+                controller = TabletopController(
+                    scene: scene,
+                    line: session.controller.currentLine,
+                    callouts: session.controller.currentCallouts,
+                    contourFormat: session.controller.contourFormat
+                )
             }
         }
         .onDisappear {
@@ -54,6 +64,63 @@ struct TabletopScreen: View {
                 }
             }
         }
+    }
+
+    /// The course at a glance next to the model; tap for the details (DESIGN.md: data when needed).
+    private var infoCard: some View {
+        let course = session.course
+        let insights = session.insights
+        return Button {
+            withAnimation(.easeInOut(duration: 0.2)) { showsDetails.toggle() }
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(course.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Image(systemName: showsDetails ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(TrailTheme.secondary)
+                }
+                Text([
+                    CourseFormat.distance(course.distance),
+                    CourseFormat.gain(course.profile?.gain),
+                    CourseFormat.loss(course.profile?.loss)
+                ].joined(separator: " · "))
+                    .font(.footnote.monospacedDigit())
+                if let insights {
+                    Text("▲ \(CourseFormat.elevation(insights.summit.elevation)) · summit ~"
+                        + "\(CourseFormat.duration(insights.timeToSummit)) · finish ~"
+                        + CourseFormat.duration(insights.totalTime))
+                        .font(.footnote.monospacedDigit())
+                    if showsDetails {
+                        details(insights).font(.footnote.monospacedDigit())
+                    }
+                }
+            }
+            .foregroundStyle(TrailTheme.ink)
+            .frame(maxWidth: 420, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(showsDetails ? "Shows less" : "Shows more")
+        .accessibilityIdentifier("table-info")
+    }
+
+    @ViewBuilder
+    private func details(_ insights: CourseInsights) -> some View {
+        Divider()
+        if let hardest = session.hardest {
+            Text("Hardest: \(hardest.title) · \(hardest.summary)")
+        }
+        Text("Lowest point \(CourseFormat.elevation(insights.lowPoint.elevation)) · "
+            + "\(CourseFormat.distance(insights.downhillDistance)) downhill")
+        if let climb = insights.steepestClimb, let descent = insights.steepestDescent {
+            Text("Steepest: climb \(CourseFormat.percent(climb)) · descent \(CourseFormat.percent(descent))")
+        }
+        Text("Estimate: \(session.settings.pace.model.title), moving time")
+            .foregroundStyle(TrailTheme.secondary)
     }
 
     private func hint(for state: TabletopState) -> some View {
